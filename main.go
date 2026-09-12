@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-
-	"lyc/lox"
 )
 
 func main() {
@@ -33,7 +31,7 @@ func main() {
 // run escanea una linea y muestra sus tokens. Por ahora el interprete llega
 // hasta aca. TODO: parser
 func run(source string) {
-	tokens, err := lox.NewScanner(source).Scan()
+	tokens, err := NewScanner(source).Scan()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return

@@ -1,4 +1,4 @@
-package lox
+package main
 
 import (
 	"fmt"
