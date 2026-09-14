@@ -1,0 +1,74 @@
+package main
+
+import "fmt"
+
+// Expr es un nodo del arbol sintactico. El metodo expr() no hace nada: esta
+// para que la interfaz no la termine cumpliendo cualquier tipo que ande dando
+// vueltas
+type Expr interface {
+	expr()
+}
+
+// BinaryExpr es un operador con una expresion de cada lado: 1 + 2, a == b.
+type BinaryExpr struct {
+	Left     Expr
+	Operator Token
+	Right    Expr
+}
+
+func (e *BinaryExpr) expr() {}
+
+func (e *BinaryExpr) String() string {
+	return fmt.Sprintf("(%v %s %v)", e.Left, e.Operator.Lexeme, e.Right)
+}
+
+// UnaryExpr es un operador que va adelante de una sola expresion: -1, !listo.
+type UnaryExpr struct {
+	Operator Token
+	Right    Expr
+}
+
+func (e *UnaryExpr) expr() {}
+
+func (e *UnaryExpr) String() string {
+	return fmt.Sprintf("(%s%v)", e.Operator.Lexeme, e.Right)
+}
+
+// GroupingExpr es una expresion que venia entre parentesis.
+type GroupingExpr struct {
+	Inner Expr
+}
+
+func (e *GroupingExpr) expr() {}
+
+func (e *GroupingExpr) String() string {
+	return fmt.Sprintf("%v", e.Inner)
+}
+
+// LiteralExpr es un valor escrit tal cual en el codigo. Value puede ser
+// float64, string, bool o nil.
+type LiteralExpr struct {
+	Value any
+}
+
+func (e *LiteralExpr) expr() {}
+
+func (e *LiteralExpr) String() string {
+	switch value := e.Value.(type) {
+	case string:
+		// las comillas distinguen la cadena "1" del numero 1
+		return fmt.Sprintf("<%q>", value)
+	case bool:
+		if value {
+			return "<TRUE>"
+		}
+		return "<FALSE>"
+	case nil:
+		return "<NIL>"
+	case float64:
+		return fmt.Sprintf("<%v>", value)
+	default:
+		// no deberia pasar: el scanner solo produce float64, string, bool o nil
+		return fmt.Sprintf("<%T %v>", value, value)
+	}
+}

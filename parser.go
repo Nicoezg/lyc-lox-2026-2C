@@ -1,0 +1,198 @@
+package main
+
+import "fmt"
+
+// ParseError es una secuencia de tokens que no forma una expresion valida.
+type ParseError struct {
+	Line int
+	Msg  string
+}
+
+func (e *ParseError) Error() string {
+	return fmt.Sprintf("[línea %d] %s", e.Line, e.Msg)
+}
+
+// Parser arma el arbol sintactico a partir de los tokens del scanner.
+type Parser struct {
+	tokens  []Token
+	current int // posicion de lectura sobre tokens
+}
+
+// NewParser arma un Parser sobre la salida del scanner.
+func NewParser(tokens []Token) *Parser {
+	return &Parser{tokens: tokens}
+}
+
+// Parse devuelve el arbol de la expresion. Ante el primer error corta y lo
+// devuelve, sin arbol.
+func (p *Parser) Parse() (Expr, error) {
+	// el arbol puede ser nil
+	if len(p.tokens) == 0 || p.isAtEnd() {
+		return &LiteralExpr{Value: nil}, nil
+	}
+
+	expr, err := p.expression()
+	if err != nil {
+		return nil, err
+	}
+
+	// si la expresion termino y todavia quedan tokens, el usuario escribio
+	// algo que no llegamos a entender
+	if !p.isAtEnd() {
+		return nil, p.errorf("sobra %v despues de la expresión", p.peek())
+	}
+
+	return expr, nil
+}
+
+// cada regla llama a la de abajo,
+// asi qu lo que se parsea mas tarde queda mas profundo en el arbol y termina
+// evaluandose primero:
+//
+//	expression → equality
+//	equality   → comparison ( ( "!=" | "==" ) comparison )*
+//	comparison → term ( ( ">" | ">=" | "<" | "<=" ) term )*
+//	term       → factor ( ( "-" | "+" ) factor )*
+//	factor     → unary ( ( "/" | "*" | "%" ) unary )*
+//	unary      → ( "!" | "-" ) unary | primary
+//	primary    → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
+func (p *Parser) expression() (Expr, error) {
+	return p.equality()
+}
+
+func (p *Parser) equality() (Expr, error) {
+	return p.binary(p.comparison, BANG_EQUAL, EQUAL_EQUAL)
+}
+
+func (p *Parser) comparison() (Expr, error) {
+	return p.binary(p.term, GREATER, GREATER_EQUAL, LESS, LESS_EQUAL)
+}
+
+func (p *Parser) term() (Expr, error) {
+	return p.binary(p.factor, MINUS, PLUS)
+}
+
+func (p *Parser) factor() (Expr, error) {
+	return p.binary(p.unary, SLASH, STAR, PERCENT)
+}
+
+// binary es la forma que comparten los cuatro niveles de arriba: un operando,
+// y despues cero o mas veces (operador, operando). Lo unico que cambia entre
+// ellos es a que regla le piden los operandos y que operadores aceptan.
+//
+// El arbol se arma hacia la izquierda. Entonces 1-2-3 queda ((1-2)-3) y no (1-(2-3))
+// -- porque cada vuelta del for mete lo acumulado como rama izquierda de un
+// nodo nuevo.
+func (p *Parser) binary(operand func() (Expr, error), operators ...TokenType) (Expr, error) {
+	expr, err := operand()
+	if err != nil {
+		return nil, err
+	}
+
+	for p.match(operators...) {
+		operator := p.previous()
+
+		right, err := operand()
+		if err != nil {
+			return nil, err
+		}
+
+		expr = &BinaryExpr{Left: expr, Operator: operator, Right: right}
+	}
+
+	return expr, nil
+}
+
+// unary rompe el molde de los niveles binarios. No hay nada a la izquierda
+// que consumir, el simbolo abre la expresion.
+func (p *Parser) unary() (Expr, error) {
+	if p.match(BANG, MINUS) {
+		operator := p.previous()
+
+		right, err := p.unary()
+		if err != nil {
+			return nil, err
+		}
+
+		return &UnaryExpr{Operator: operator, Right: right}, nil
+	}
+
+	return p.primary()
+}
+
+// primary son las hojas del arbol, ya no se descompone en nada más
+func (p *Parser) primary() (Expr, error) {
+	switch {
+	case p.match(FALSE):
+		return &LiteralExpr{Value: false}, nil
+
+	case p.match(TRUE):
+		return &LiteralExpr{Value: true}, nil
+
+	case p.match(NIL):
+		return &LiteralExpr{Value: nil}, nil
+
+	case p.match(NUMBER, STRING):
+		// el scanner ya dejo el valor resuelto en el token
+		return &LiteralExpr{Value: p.previous().Literal}, nil
+
+	case p.match(LEFT_PAREN):
+		inner, err := p.expression()
+		if err != nil {
+			return nil, err
+		}
+
+		if !p.match(RIGHT_PAREN) {
+			return nil, p.errorf("se esperaba `)` despues de la expresión, llegó %v", p.peek())
+		}
+
+		return &GroupingExpr{Inner: inner}, nil
+	}
+
+	// ninguna regla reconocio el token: no hay expresion que armar
+	return nil, p.errorf("se esperaba una expresión, llegó %v", p.peek())
+}
+
+// errorf arma un ParseError ubicado en el token donde nos trabamos.
+func (p *Parser) errorf(format string, args ...any) *ParseError {
+	return &ParseError{Line: p.peek().Line, Msg: fmt.Sprintf(format, args...)}
+}
+
+// isAtEnd indica si ya no quedan tokens utiles.
+func (p *Parser) isAtEnd() bool {
+	return p.peek().Type == EOF
+}
+
+// peek mira el token que viene y deja el cursor donde estaba.
+func (p *Parser) peek() Token {
+	return p.tokens[p.current]
+}
+
+// previous es el ultimo token que entrego advance.
+func (p *Parser) previous() Token {
+	return p.tokens[p.current-1]
+}
+
+// advance entrega el token actual y pasa al siguiente, salvo que ya estemos
+// en el EOF.
+func (p *Parser) advance() Token {
+	token := p.peek()
+	if !p.isAtEnd() {
+		p.current++
+	}
+
+	return token
+}
+
+// match compara el token que viene contra los tipos esperados y lo consume si
+// alguno coincide
+func (p *Parser) match(types ...TokenType) bool {
+	for _, tokenType := range types {
+		if p.peek().Type == tokenType {
+			p.advance()
+			return true
+		}
+	}
+
+	return false
+}
