@@ -1,0 +1,206 @@
+package main
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+)
+
+// RuntimeError es un fallo que recien apareec al evaluar
+type RuntimeError struct {
+	Line int
+	Msg  string
+}
+
+func (e *RuntimeError) Error() string {
+	return fmt.Sprintf("[línea %d] %s", e.Line, e.Msg)
+}
+
+// Interpreter recorre el arbol y calcula su valor. TODO: guardar entornos y variables
+type Interpreter struct{}
+
+func NewInterpreter() *Interpreter {
+	return &Interpreter{}
+}
+
+// Evaluate calcula el valor de una expresion. El resultado es siempre uno de
+// los cuatro tipos de Lox: float64, string, bool o nil.
+func (i *Interpreter) Evaluate(expr Expr) (any, error) {
+	switch node := expr.(type) {
+	case *LiteralExpr:
+		return node.Value, nil
+
+	case *GroupingExpr:
+		return i.Evaluate(node.Inner)
+
+	case *UnaryExpr:
+		return i.unary(node)
+
+	case *BinaryExpr:
+		return i.binary(node)
+	}
+
+	return nil, fmt.Errorf("nodo desconocido: %T", expr)
+}
+
+func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
+	right, err := i.Evaluate(node.Right)
+	if err != nil {
+		return nil, err
+	}
+
+	switch node.Operator.Type {
+	case MINUS:
+		number, ok := right.(float64)
+		if !ok {
+			return nil, runtimeErrorf(node.Operator, "el operando de - tiene que ser un número: %s", describe(right))
+		}
+		return -number, nil
+
+	case BANG:
+		return !isTruthy(right), nil
+	}
+
+	return nil, fmt.Errorf("operador unario desconocido: %v", node.Operator)
+}
+
+func (i *Interpreter) binary(node *BinaryExpr) (any, error) {
+	left, err := i.Evaluate(node.Left)
+	if err != nil {
+		return nil, err
+	}
+
+	right, err := i.Evaluate(node.Right)
+	if err != nil {
+		return nil, err
+	}
+
+	operator := node.Operator
+
+	// estos tres aceptan mas de un tipo, asi que se resuelven aparte
+	switch operator.Type {
+	case EQUAL_EQUAL:
+		return isEqual(left, right), nil
+
+	case BANG_EQUAL:
+		return !isEqual(left, right), nil
+
+	case PLUS:
+		if l, r, ok := numbers(left, right); ok {
+			return l + r, nil
+		}
+		if l, ok := left.(string); ok {
+			if r, ok := right.(string); ok {
+				return l + r, nil
+			}
+		}
+		return nil, operandsError(operator, left, right, "dos números o dos cadenas")
+	}
+
+	// del resto para abajo, todo es aritmetica o comparacion entre numeros
+	l, r, ok := numbers(left, right)
+	if !ok {
+		return nil, operandsError(operator, left, right, "números")
+	}
+
+	switch operator.Type {
+	case MINUS:
+		return l - r, nil
+
+	case STAR:
+		return l * r, nil
+
+	case SLASH:
+		// Detalle: go lo devolvería como +inf sin problema, plox tiraría un error
+		if r == 0 {
+			return nil, runtimeErrorf(operator, "división por cero")
+		}
+		return l / r, nil
+
+	case PERCENT:
+		if r == 0 {
+			return nil, runtimeErrorf(operator, "módulo por cero")
+		}
+		// el libro no dice nada del operador '%'. 
+		// Por eso, decidimos que el resto lleva el signo del dividendo, como en Go: -7 % 3 da -1
+		return math.Mod(l, r), nil
+
+	case GREATER:
+		return l > r, nil
+
+	case GREATER_EQUAL:
+		return l >= r, nil
+
+	case LESS:
+		return l < r, nil
+
+	case LESS_EQUAL:
+		return l <= r, nil
+	}
+
+	return nil, fmt.Errorf("operador binario desconocido: %v", operator)
+}
+
+// Stringify escribe un valor como lo muestra Lox, que no es como lo muestra
+// Go: nil en vez de <nil>, y los numeros enteros sin decimales ni notacion
+// exponecnial (1000000 y no 1e+06).
+func Stringify(value any) string {
+	switch v := value.(type) {
+
+	case nil:
+		return "nil"
+
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+
+	case bool:
+		return strconv.FormatBool(v)
+
+	case string:
+		return v
+	}
+
+	return fmt.Sprintf("%v", value)
+}
+
+// describe es Stringify para los mensajes de error
+func describe(value any) string {
+	if s, ok := value.(string); ok {
+		return `"` + s + `"`
+	}
+	return Stringify(value)
+}
+
+// isTruthy decide que cuenta como verdadero en una condicion. Solo false y nil
+// son falsos
+func isTruthy(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	}
+	return true
+}
+
+// isEqual compara sin convertir tipos
+func isEqual(left, right any) bool {
+	return left == right
+}
+
+// numbers devuelve los dos valores como float64, si los dos lo son.
+func numbers(left, right any) (float64, float64, bool) {
+	l, leftOk := left.(float64)
+	r, rightOk := right.(float64)
+	return l, r, leftOk && rightOk
+}
+
+func operandsError(operator Token, left, right any, expected string) *RuntimeError {
+	return runtimeErrorf(operator, "los operandos de %s tienen que ser %s: %s %s %s",
+		operator.Lexeme, expected, describe(left), operator.Lexeme, describe(right))
+}
+
+// runtimeErrorf arma un RuntimeError ubicado en la linea del operador que fallo.
+func runtimeErrorf(operator Token, format string, args ...any) *RuntimeError {
+	return &RuntimeError{Line: operator.Line, Msg: fmt.Sprintf(format, args...)}
+}

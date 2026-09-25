@@ -8,13 +8,17 @@ import (
 	"strings"
 )
 
-// scanning corta el pipeline despues del scanner, para poder mirar los tokens
-// sin que el parser opine.
-var scanning = flag.Bool("scanning", false, "mostrar los tokens en vez del árbol")
+// scanning y parsing cortan el pipeline antes de evaluar, para poder mirar
+// que produjo cada etapa.
+var (
+	scanning = flag.Bool("scanning", false, "cortar después del scanner y mostrar los tokens")
+	parsing  = flag.Bool("parsing", false, "cortar después del parser y mostrar el árbol")
+)
 
 func main() {
 	flag.Parse()
 
+	interpreter := NewInterpreter()
 	input := bufio.NewScanner(os.Stdin)
 
 	for {
@@ -26,7 +30,7 @@ func main() {
 			break
 		}
 
-		run(input.Text())
+		run(interpreter, input.Text())
 	}
 
 	if err := input.Err(); err != nil {
@@ -35,9 +39,8 @@ func main() {
 	}
 }
 
-// run lleva una linea por el pipeline hasta donde llegue el interprete. Por
-// ahora eso es el arbol sintactico. TODO: evaluarlo
-func run(source string) {
+// run lleva una linea por el pipeline completo, o hasta donde digan las flags.
+func run(interpreter *Interpreter, source string) {
 	tokens, err := NewScanner(source).Scan()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -49,13 +52,29 @@ func run(source string) {
 		return
 	}
 
+	// una linea vacia o con solo un comentario no tiene nada que mostrar
+	if len(tokens) == 1 {
+		return
+	}
+
 	tree, err := NewParser(tokens).Parse()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return
 	}
 
-	fmt.Println(tree)
+	if *parsing {
+		fmt.Println(tree)
+		return
+	}
+
+	value, err := interpreter.Evaluate(tree)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	fmt.Println(Stringify(value))
 }
 
 func printTokens(tokens []Token) {

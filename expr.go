@@ -66,7 +66,7 @@ func (e *LiteralExpr) String() string {
 	case nil:
 		return "<NIL>"
 	case float64:
-		return fmt.Sprintf("<%v>", value)
+		return "<" + Stringify(value) + ">"
 	default:
 		// no deberia pasar: el scanner solo produce float64, string, bool o nil
 		return fmt.Sprintf("<%T %v>", value, value)
