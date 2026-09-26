@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Expr es un nodo del arbol sintactico. El metodo expr() no hace nada: esta
 // para que la interfaz no la termine cumpliendo cualquier tipo que ande dando
@@ -109,4 +112,28 @@ func (e *AssignExpr) expr() {}
 
 func (e *AssignExpr) String() string {
 	return fmt.Sprintf("(%s = %v)", e.Name.Lexeme, e.Value)
+}
+
+// CallExpr es una llamada: f(1, 2). Callee es lo que se llama, que casi
+// siempre es una variable pero puede ser cualquier expresion: en f(1)(2) el
+// callee de la segunda llamada es f(1) (que devuelve una función)
+//
+// Paren es el ) de cierre, que se guarda solo para ubicar los errores de la
+// llamada en su linea.
+type CallExpr struct {
+	Callee    Expr
+	Paren     Token
+	Arguments []Expr
+}
+
+func (e *CallExpr) expr() {}
+
+func (e *CallExpr) String() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "(call %v", e.Callee)
+	for _, argument := range e.Arguments {
+		fmt.Fprintf(&b, " %v", argument)
+	}
+	b.WriteString(")")
+	return b.String()
 }

@@ -17,23 +17,49 @@ func (e *RuntimeError) Error() string {
 }
 
 // Interpreter recorre el arbol y lo ejecuta. Guarda el entorno, asi que las
-// variables duran lo que dura el Interpreter.
+// variables duran lo que dura el Interpreter. globals es el entorno de más afuera
+// (padre de padres)
 type Interpreter struct {
+	globals     *Environment
 	environment *Environment
 }
 
 func NewInterpreter() *Interpreter {
-	return &Interpreter{environment: NewEnvironment(nil)}
+	globals := NewEnvironment(nil)
+	return &Interpreter{globals: globals, environment: globals}
 }
 
 // Interpret ejecuta las instruccions una por una
 func (i *Interpreter) Interpret(statements []Stmt) error {
 	for _, statement := range statements {
-		if err := i.execute(statement); err != nil {
+		err := i.execute(statement)
+
+		// si un return llego hasta aca, no habia ninguna funcion que lo
+		// atajara, estaba escrito afuera de toda funcion
+		if ret, ok := err.(*returnSignal); ok {
+			return runtimeErrorf(ret.keyword, "return afuera de una función")
+		}
+		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// returnSignal es como viaja un return desde donde se ejecuta hasta la llamada
+// de la funcion. Cumple la interfaz error para poder usar el mismo camino que
+// los errores: cada execute que lo recibe lo devuelve sin mirarlo, y asi sale
+// de cualquier profundidad de while, if y bloques sin que haya que tocarlos.
+//
+// Tambien pasa por el defer de executeBlock, asi que el entorno se restaura
+// igual que cuando hay un error.
+type returnSignal struct {
+	keyword Token
+	value   any
+}
+
+func (r *returnSignal) Error() string {
+	return "return afuera de una función"
 }
 
 func (i *Interpreter) execute(statement Stmt) error {
@@ -93,6 +119,23 @@ func (i *Interpreter) execute(statement Stmt) error {
 				return err
 			}
 		}
+
+	case *FunctionStmt:
+		// la funcion se queda con el entorno de este momento: es su closure
+		function := &LoxFunction{declaration: node, closure: i.environment}
+		i.environment.Define(node.Name.Lexeme, function)
+		return nil
+
+	case *ReturnStmt:
+		var value any
+		if node.Value != nil {
+			var err error
+			value, err = i.evaluate(node.Value)
+			if err != nil {
+				return err
+			}
+		}
+		return &returnSignal{keyword: node.Keyword, value: value}
 	}
 
 	return fmt.Errorf("instrucción desconocida: %T", statement)
@@ -145,6 +188,9 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 
 	case *LogicalExpr:
 		return i.logical(node)
+
+	case *CallExpr:
+		return i.call(node)
 	}
 
 	return nil, fmt.Errorf("nodo desconocido: %T", expr)
@@ -169,6 +215,45 @@ func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
 	}
 
 	return nil, fmt.Errorf("operador unario desconocido: %v", node.Operator)
+}
+
+// call evalua lo que se va a llamar, despues los argumentos de izquierda a
+// derecha, y recien ahi chequea que se pueda llamar y que la cantidad de
+// argumentos coincida.
+func (i *Interpreter) call(node *CallExpr) (any, error) {
+	callee, err := i.evaluate(node.Callee)
+	if err != nil {
+		return nil, err
+	}
+
+	arguments := make([]any, 0, len(node.Arguments))
+	for _, argument := range node.Arguments {
+		value, err := i.evaluate(argument)
+		if err != nil {
+			return nil, err
+		}
+		arguments = append(arguments, value)
+	}
+
+	function, ok := callee.(Callable)
+	if !ok {
+		return nil, runtimeErrorf(node.Paren, "solo se pueden llamar funciones: %s", describe(callee))
+	}
+
+	if len(arguments) != function.Arity() {
+		return nil, runtimeErrorf(node.Paren, "%v espera %s y recibió %d",
+			function, pluralArguments(function.Arity()), len(arguments))
+	}
+
+	return function.Call(i, arguments)
+}
+
+// pluralArguments escribe "1 argumento" o "N argumentos".
+func pluralArguments(n int) string {
+	if n == 1 {
+		return "1 argumento"
+	}
+	return fmt.Sprintf("%d argumentos", n)
 }
 
 // logical evalua primero el lado izquierdo, y si con eso ya se sabe el

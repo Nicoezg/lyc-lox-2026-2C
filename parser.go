@@ -41,10 +41,55 @@ func (p *Parser) Parse() ([]Stmt, error) {
 // Las declaraciones van aparte de las instrucciones comunes porque no pueden
 // aparecer en cualquier lado.
 func (p *Parser) declaration() (Stmt, error) {
+	if p.match(FUN) {
+		return p.function()
+	}
 	if p.match(VAR) {
 		return p.varDeclaration()
 	}
 	return p.statement()
+}
+
+// Es una declaracion y no un statement, igual que var. Una función no puede
+// declararse como rama de un if sin llaves.
+func (p *Parser) function() (Stmt, error) {
+	if !p.match(IDENTIFIER) {
+		return nil, p.errorf("se esperaba el nombre de la función, llegó %v", p.peek())
+	}
+	name := p.previous()
+
+	if !p.match(LEFT_PAREN) {
+		return nil, p.errorf("se esperaba `(` despues del nombre de la función, llegó %v", p.peek())
+	}
+
+	var params []Token
+	if p.peek().Type != RIGHT_PAREN {
+		for {
+			if !p.match(IDENTIFIER) {
+				return nil, p.errorf("se esperaba el nombre de un parámetro, llegó %v", p.peek())
+			}
+			params = append(params, p.previous())
+
+			if !p.match(COMMA) {
+				break
+			}
+		}
+	}
+
+	if !p.match(RIGHT_PAREN) {
+		return nil, p.errorf("se esperaba `)` despues de los parámetros, llegó %v", p.peek())
+	}
+
+	// el cuerpo es obligatoriamente un bloque.
+	if !p.match(LEFT_BRACE) {
+		return nil, p.errorf("se esperaba `{` antes del cuerpo de la función, llegó %v", p.peek())
+	}
+	body, err := p.block()
+	if err != nil {
+		return nil, err
+	}
+
+	return &FunctionStmt{Name: name, Params: params, Body: body}, nil
 }
 
 func (p *Parser) varDeclaration() (Stmt, error) {
@@ -82,6 +127,10 @@ func (p *Parser) statement() (Stmt, error) {
 
 	if p.match(FOR) {
 		return p.forStatement()
+	}
+
+	if p.match(RETURN) {
+		return p.returnStatement()
 	}
 
 	if p.match(LEFT_BRACE) {
@@ -145,6 +194,28 @@ func (p *Parser) ifStatement() (Stmt, error) {
 	}
 
 	return &IfStmt{Condition: condition, Then: thenBranch, Else: elseBranch}, nil
+}
+
+// returnStatement → "return" expression? ";"
+//
+// El valor es opcional, y para saber si hay uno alcanza con mirar si lo que
+// sigue es el ; que cierra la instruccion.
+func (p *Parser) returnStatement() (Stmt, error) {
+	keyword := p.previous()
+
+	var value Expr
+	if p.peek().Type != SEMICOLON {
+		var err error
+		value, err = p.expression()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if err := p.expectSemicolon("el valor a devolver"); err != nil {
+		return nil, err
+	}
+	return &ReturnStmt{Keyword: keyword, Value: value}, nil
 }
 
 // Como en el if, el cuerpo es un statement, para repetir varias instrucciones
@@ -293,7 +364,9 @@ func (p *Parser) expectSemicolon(after string) error {
 //	comparison → term ( ( ">" | ">=" | "<" | "<=" ) term )*
 //	term       → factor ( ( "-" | "+" ) factor )*
 //	factor     → unary ( ( "/" | "*" | "%" ) unary )*
-//	unary      → ( "!" | "-" ) unary | primary
+//	unary      → ( "!" | "-" ) unary | call
+//	call       → primary ( "(" arguments? ")" )*
+//	arguments  → expression ( "," expression )*
 //	primary    → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
 //	           | IDENTIFIER
 func (p *Parser) expression() (Expr, error) {
@@ -418,7 +491,49 @@ func (p *Parser) unary() (Expr, error) {
 		return &UnaryExpr{Operator: operator, Right: right}, nil
 	}
 
-	return p.primary()
+	return p.call()
+}
+
+// call lee lo que se va a llamar y despues todos los parentesis que le sigan.
+// f(1)(2) se resuelve a llamada(llamada(f, 1), 2)
+func (p *Parser) call() (Expr, error) {
+	expr, err := p.primary()
+	if err != nil {
+		return nil, err
+	}
+
+	for p.match(LEFT_PAREN) {
+		expr, err = p.finishCall(expr)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return expr, nil
+}
+
+// finishCall lee los argumentos de una llamada, ya consumido el ( de apertura.
+func (p *Parser) finishCall(callee Expr) (Expr, error) {
+	var arguments []Expr
+	if p.peek().Type != RIGHT_PAREN {
+		for {
+			argument, err := p.expression()
+			if err != nil {
+				return nil, err
+			}
+			arguments = append(arguments, argument)
+
+			if !p.match(COMMA) {
+				break
+			}
+		}
+	}
+
+	if !p.match(RIGHT_PAREN) {
+		return nil, p.errorf("se esperaba `)` despues de los argumentos, llegó %v", p.peek())
+	}
+
+	return &CallExpr{Callee: callee, Paren: p.previous(), Arguments: arguments}, nil
 }
 
 // primary son las hojas del arbol, ya no se descompone en nada más

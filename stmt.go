@@ -96,3 +96,42 @@ func (s *WhileStmt) stmt() {}
 func (s *WhileStmt) String() string {
 	return fmt.Sprintf("(while %v %v)", s.Condition, s.Body)
 }
+
+// FunctionStmt declara una funcion: fun sumar(a, b) { ... }
+// Body es la lista suelta de instrucciones del cuerpo, sin el BlockStmt, la
+// llamada arma su propio entorno y ejecuta el cuerpo adentro.
+type FunctionStmt struct {
+	Name   Token
+	Params []Token
+	Body   []Stmt
+}
+
+func (s *FunctionStmt) stmt() {}
+
+func (s *FunctionStmt) String() string {
+	params := make([]string, 0, len(s.Params))
+	for _, param := range s.Params {
+		params = append(params, param.Lexeme)
+	}
+	body := &BlockStmt{Statements: s.Body}
+	return fmt.Sprintf("(fun %s (%s) %v)", s.Name.Lexeme, strings.Join(params, " "), body)
+}
+
+// ReturnStmt corta la funcion y devuelve Value. Value es nil en un return
+// sin valor, y entonces la funcion devuelve nil.
+//
+// Keyword es el token return, que se guarda solo para ubicar el error cuando
+// aparece afuera de una funcion.
+type ReturnStmt struct {
+	Keyword Token
+	Value   Expr
+}
+
+func (s *ReturnStmt) stmt() {}
+
+func (s *ReturnStmt) String() string {
+	if s.Value == nil {
+		return "(return)"
+	}
+	return fmt.Sprintf("(return %v)", s.Value)
+}
