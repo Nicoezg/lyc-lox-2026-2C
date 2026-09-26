@@ -25,3 +25,12 @@ func (e *Environment) Get(name Token) (any, error) {
 	}
 	return value, nil
 }
+
+// Assign cambia el valor de una variable que ya existe.
+func (e *Environment) Assign(name Token, value any) error {
+	if _, ok := e.values[name.Lexeme]; !ok {
+		return runtimeErrorf(name, "variable no definida: %s", name.Lexeme)
+	}
+	e.values[name.Lexeme] = value
+	return nil
+}

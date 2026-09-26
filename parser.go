@@ -105,7 +105,8 @@ func (p *Parser) expectSemicolon(after string) error {
 // asi qu lo que se parsea mas tarde queda mas profundo en el arbol y termina
 // evaluandose primero:
 //
-//	expression → equality
+//	expression → assignment
+//	assignment → IDENTIFIER "=" assignment | equality
 //	equality   → comparison ( ( "!=" | "==" ) comparison )*
 //	comparison → term ( ( ">" | ">=" | "<" | "<=" ) term )*
 //	term       → factor ( ( "-" | "+" ) factor )*
@@ -114,7 +115,36 @@ func (p *Parser) expectSemicolon(after string) error {
 //	primary    → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
 //	           | IDENTIFIER
 func (p *Parser) expression() (Expr, error) {
-	return p.equality()
+	return p.assignment()
+}
+
+// Assignment tiene un problema que las demas reglas no. Al leer la a todavia
+// no se sabe si viene "a + 1" o "a = 1". En vez de mirar para adelante, se
+// parsea el lado izquierdo como cualquier expresion y, si despues aparece un
+// =, se revisa que lo que quedo sea una variable, que es lo unico a lo que se
+// le puede asignar.
+func (p *Parser) assignment() (Expr, error) {
+	target, err := p.equality()
+	if err != nil {
+		return nil, err
+	}
+
+	if !p.match(EQUAL) {
+		return target, nil
+	}
+	equals := p.previous()
+
+	value, err := p.assignment()
+	if err != nil {
+		return nil, err
+	}
+
+	variable, ok := target.(*VariableExpr)
+	if !ok {
+		return nil, &ParseError{Line: equals.Line, Msg: "objetivo de asignación inválido"}
+	}
+
+	return &AssignExpr{Name: variable.Name, Value: value}, nil
 }
 
 func (p *Parser) equality() (Expr, error) {

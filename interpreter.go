@@ -81,6 +81,16 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 	case *VariableExpr:
 		return i.environment.Get(node.Name)
 
+	case *AssignExpr:
+		value, err := i.evaluate(node.Value)
+		if err != nil {
+			return nil, err
+		}
+		if err := i.environment.Assign(node.Name, value); err != nil {
+			return nil, err
+		}
+		return value, nil
+
 	case *UnaryExpr:
 		return i.unary(node)
 

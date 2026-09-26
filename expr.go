@@ -84,3 +84,15 @@ func (e *VariableExpr) expr() {}
 func (e *VariableExpr) String() string {
 	return e.Name.Lexeme
 }
+
+// AssignExpr le da un valor nuevo a una variable que ya existe
+type AssignExpr struct {
+	Name  Token
+	Value Expr
+}
+
+func (e *AssignExpr) expr() {}
+
+func (e *AssignExpr) String() string {
+	return fmt.Sprintf("(%s = %v)", e.Name.Lexeme, e.Value)
+}
