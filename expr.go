@@ -72,3 +72,15 @@ func (e *LiteralExpr) String() string {
 		return fmt.Sprintf("<%T %v>", value, value)
 	}
 }
+
+// VariableExpr es el uso de una variable dentro de una expresion
+type VariableExpr struct {
+	Name Token
+}
+
+func (e *VariableExpr) expr() {}
+
+// String muestra el nombre pelado, sin <> para distinguirlo en el árbol
+func (e *VariableExpr) String() string {
+	return e.Name.Lexeme
+}

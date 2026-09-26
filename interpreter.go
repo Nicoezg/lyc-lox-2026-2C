@@ -16,11 +16,14 @@ func (e *RuntimeError) Error() string {
 	return fmt.Sprintf("[línea %d] %s", e.Line, e.Msg)
 }
 
-// Interpreter recorre el arbol y calcula su valor. TODO: guardar entornos y variables
-type Interpreter struct{}
+// Interpreter recorre el arbol y lo ejecuta. Guarda el entorno, asi que las
+// variables duran lo que dura el Interpreter.
+type Interpreter struct {
+	environment *Environment
+}
 
 func NewInterpreter() *Interpreter {
-	return &Interpreter{}
+	return &Interpreter{environment: NewEnvironment()}
 }
 
 // Interpret ejecuta las instruccions una por una
@@ -46,6 +49,20 @@ func (i *Interpreter) execute(statement Stmt) error {
 		}
 		fmt.Println(Stringify(value))
 		return nil
+
+	case *VarStmt:
+		// sin inicializador, value se queda en nil, que es lo que vale una
+		// variable declarada sin =
+		var value any
+		if node.Initializer != nil {
+			var err error
+			value, err = i.evaluate(node.Initializer)
+			if err != nil {
+				return err
+			}
+		}
+		i.environment.Define(node.Name.Lexeme, value)
+		return nil
 	}
 
 	return fmt.Errorf("instrucción desconocida: %T", statement)
@@ -60,6 +77,9 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 
 	case *GroupingExpr:
 		return i.evaluate(node.Inner)
+
+	case *VariableExpr:
+		return i.environment.Get(node.Name)
 
 	case *UnaryExpr:
 		return i.unary(node)

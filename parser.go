@@ -29,7 +29,7 @@ func (p *Parser) Parse() ([]Stmt, error) {
 	var statements []Stmt
 
 	for len(p.tokens) > 0 && !p.isAtEnd() {
-		statement, err := p.statement()
+		statement, err := p.declaration()
 		if err != nil {
 			return nil, err
 		}
@@ -37,6 +37,36 @@ func (p *Parser) Parse() ([]Stmt, error) {
 	}
 
 	return statements, nil
+}
+// Las declaraciones van aparte de las instrucciones comunes porque no pueden
+// aparecer en cualquier lado.
+func (p *Parser) declaration() (Stmt, error) {
+	if p.match(VAR) {
+		return p.varDeclaration()
+	}
+	return p.statement()
+}
+
+func (p *Parser) varDeclaration() (Stmt, error) {
+	if !p.match(IDENTIFIER) {
+		return nil, p.errorf("se esperaba el nombre de la variable, llegó %v", p.peek())
+	}
+	name := p.previous()
+
+	// la variable arranca valiendo nil
+	var initializer Expr
+	if p.match(EQUAL) {
+		var err error
+		initializer, err = p.expression()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if err := p.expectSemicolon("la declaración"); err != nil {
+		return nil, err
+	}
+	return &VarStmt{Name: name, Initializer: initializer}, nil
 }
 
 // Una instruccion que no arranca con una palabra reservada conocida se
@@ -82,6 +112,7 @@ func (p *Parser) expectSemicolon(after string) error {
 //	factor     → unary ( ( "/" | "*" | "%" ) unary )*
 //	unary      → ( "!" | "-" ) unary | primary
 //	primary    → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
+//	           | IDENTIFIER
 func (p *Parser) expression() (Expr, error) {
 	return p.equality()
 }
@@ -161,6 +192,11 @@ func (p *Parser) primary() (Expr, error) {
 	case p.match(NUMBER, STRING):
 		// el scanner ya dejo el valor resuelto en el token
 		return &LiteralExpr{Value: p.previous().Literal}, nil
+
+	case p.match(IDENTIFIER):
+		// aca no se chequea que la variable exista. Eso recien se sabe al
+		// ejecutar, cuando se busque en el entorno
+		return &VariableExpr{Name: p.previous()}, nil
 
 	case p.match(LEFT_PAREN):
 		inner, err := p.expression()

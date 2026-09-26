@@ -29,3 +29,18 @@ func (s *PrintStmt) stmt() {}
 func (s *PrintStmt) String() string {
 	return fmt.Sprintf("(print %v)", s.Expression)
 }
+
+// VarStmt declara una variable
+type VarStmt struct {
+	Name        Token
+	Initializer Expr
+}
+
+func (s *VarStmt) stmt() {}
+
+func (s *VarStmt) String() string {
+	if s.Initializer == nil {
+		return fmt.Sprintf("(var %s)", s.Name.Lexeme)
+	}
+	return fmt.Sprintf("(var %s %v)", s.Name.Lexeme, s.Initializer)
+}
