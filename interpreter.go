@@ -66,6 +66,33 @@ func (i *Interpreter) execute(statement Stmt) error {
 
 	case *BlockStmt:
 		return i.executeBlock(node.Statements, NewEnvironment(i.environment))
+
+	case *IfStmt:
+		condition, err := i.evaluate(node.Condition)
+		if err != nil {
+			return err
+		}
+		if isTruthy(condition) {
+			return i.execute(node.Then)
+		}
+		if node.Else != nil {
+			return i.execute(node.Else)
+		}
+		return nil
+
+	case *WhileStmt:
+		for {
+			condition, err := i.evaluate(node.Condition)
+			if err != nil {
+				return err
+			}
+			if !isTruthy(condition) {
+				return nil
+			}
+			if err := i.execute(node.Body); err != nil {
+				return err
+			}
+		}
 	}
 
 	return fmt.Errorf("instrucción desconocida: %T", statement)
@@ -115,6 +142,9 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 
 	case *BinaryExpr:
 		return i.binary(node)
+
+	case *LogicalExpr:
+		return i.logical(node)
 	}
 
 	return nil, fmt.Errorf("nodo desconocido: %T", expr)
@@ -139,6 +169,32 @@ func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
 	}
 
 	return nil, fmt.Errorf("operador unario desconocido: %v", node.Operator)
+}
+
+// logical evalua primero el lado izquierdo, y si con eso ya se sabe el
+// resultado, lo devuelve sin evaluar el derecho: en un or alcanza con que el
+// izquierdo sea verdadero, y en un and con que sea falso.
+//
+// Devuelve el operando tal cual y no un bool, asi "nil or 2" da 2 y
+// "hola" or 2 da "hola". En un if da lo mismo, porque la condicion igual pasa
+// por isTruthy.
+func (i *Interpreter) logical(node *LogicalExpr) (any, error) {
+	left, err := i.evaluate(node.Left)
+	if err != nil {
+		return nil, err
+	}
+
+	if node.Operator.Type == OR {
+		if isTruthy(left) {
+			return left, nil
+		}
+	} else {
+		if !isTruthy(left) {
+			return left, nil
+		}
+	}
+
+	return i.evaluate(node.Right)
 }
 
 func (i *Interpreter) binary(node *BinaryExpr) (any, error) {

@@ -65,3 +65,34 @@ func (s *BlockStmt) String() string {
 	b.WriteString(")")
 	return b.String()
 }
+
+// IfStmt ejecuta Then si la condicion es verdadera, y Else si no. Else es nil
+// cuando el if no tiene else.
+type IfStmt struct {
+	Condition Expr
+	Then      Stmt
+	Else      Stmt
+}
+
+func (s *IfStmt) stmt() {}
+
+func (s *IfStmt) String() string {
+	if s.Else == nil {
+		return fmt.Sprintf("(if %v %v)", s.Condition, s.Then)
+	}
+	return fmt.Sprintf("(if %v %v %v)", s.Condition, s.Then, s.Else)
+}
+
+// WhileStmt repite Body mientras Condition sea verdadera. La condicion se
+// vuelve a evaluar antes de cada vuelta, asi que si arranca falsa, Body no se
+// ejecuta ni una vez.
+type WhileStmt struct {
+	Condition Expr
+	Body      Stmt
+}
+
+func (s *WhileStmt) stmt() {}
+
+func (s *WhileStmt) String() string {
+	return fmt.Sprintf("(while %v %v)", s.Condition, s.Body)
+}

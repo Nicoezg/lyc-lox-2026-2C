@@ -22,6 +22,20 @@ func (e *BinaryExpr) String() string {
 	return fmt.Sprintf("(%v %s %v)", e.Left, e.Operator.Lexeme, e.Right)
 }
 
+// LogicalExpr es un and o un or. Tiene los mismos campos que BinaryExpr, pero
+// va en un nodo aparte porque cortocircuita, y el lado derecho puede no llegar a evaluarse nunca.
+type LogicalExpr struct {
+	Left     Expr
+	Operator Token
+	Right    Expr
+}
+
+func (e *LogicalExpr) expr() {}
+
+func (e *LogicalExpr) String() string {
+	return fmt.Sprintf("(%v %s %v)", e.Left, e.Operator.Lexeme, e.Right)
+}
+
 // UnaryExpr es un operador que va adelante de una sola expresion: -1, !listo.
 type UnaryExpr struct {
 	Operator Token

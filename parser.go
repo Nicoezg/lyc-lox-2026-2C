@@ -72,6 +72,18 @@ func (p *Parser) varDeclaration() (Stmt, error) {
 // Una instruccion que no arranca con una palabra reservada conocida se
 // intenta leer como expresion, por eso exprStmt va ultima.
 func (p *Parser) statement() (Stmt, error) {
+	if p.match(IF) {
+		return p.ifStatement()
+	}
+
+	if p.match(WHILE) {
+		return p.whileStatement()
+	}
+
+	if p.match(FOR) {
+		return p.forStatement()
+	}
+
 	if p.match(LEFT_BRACE) {
 		statements, err := p.block()
 		if err != nil {
@@ -91,6 +103,14 @@ func (p *Parser) statement() (Stmt, error) {
 		return &PrintStmt{Expression: value}, nil
 	}
 
+	return p.expressionStatement()
+}
+
+// expressionStatement → expression ";"
+//
+// Va aparte de statement porque el for tambien la usa, para cuando su
+// inicializacion es una expresion y no una declaracion.
+func (p *Parser) expressionStatement() (Stmt, error) {
 	expr, err := p.expression()
 	if err != nil {
 		return nil, err
@@ -99,6 +119,138 @@ func (p *Parser) statement() (Stmt, error) {
 		return nil, err
 	}
 	return &ExpressionStmt{Expression: expr}, nil
+}
+
+// El else se engancha con el if mas cercano: en "if (a) if (b) x; else y;" es
+// del if de adentro.
+func (p *Parser) ifStatement() (Stmt, error) {
+	condition, err := p.condition("if")
+	if err != nil {
+		return nil, err
+	}
+
+	thenBranch, err := p.statement()
+	if err != nil {
+		return nil, err
+	}
+
+	// un "else if" no es una construccion aparte, es un else cuya rama es
+	// otro if
+	var elseBranch Stmt
+	if p.match(ELSE) {
+		elseBranch, err = p.statement()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return &IfStmt{Condition: condition, Then: thenBranch, Else: elseBranch}, nil
+}
+
+// Como en el if, el cuerpo es un statement, para repetir varias instrucciones
+// se usa un bloque.
+func (p *Parser) whileStatement() (Stmt, error) {
+	condition, err := p.condition("while")
+	if err != nil {
+		return nil, err
+	}
+
+	body, err := p.statement()
+	if err != nil {
+		return nil, err
+	}
+
+	return &WhileStmt{Condition: condition, Body: body}, nil
+}
+
+// El for no tiene nodo propio: se arma con lo que ya existe. Esto:
+//
+//	for (var i = 0; i < 3; i = i + 1) print i;
+//
+// queda como:
+//
+//	{ var i = 0; while (i < 3) { print i; i = i + 1; } }
+//
+// asi que el interprete nunca se entera de que hubo un for. El bloque de
+// afuera es el que hace que la i deje de existir al terminar el ciclo.
+func (p *Parser) forStatement() (Stmt, error) {
+	if !p.match(LEFT_PAREN) {
+		return nil, p.errorf("se esperaba `(` despues de for, llegó %v", p.peek())
+	}
+
+	var initializer Stmt
+	var err error
+	switch {
+	case p.match(SEMICOLON):
+	case p.match(VAR):
+		initializer, err = p.varDeclaration()
+	default:
+		initializer, err = p.expressionStatement()
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var condition Expr
+	if p.peek().Type != SEMICOLON {
+		condition, err = p.expression()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := p.expectSemicolon("la condición del for"); err != nil {
+		return nil, err
+	}
+
+	var increment Expr
+	if p.peek().Type != RIGHT_PAREN {
+		increment, err = p.expression()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !p.match(RIGHT_PAREN) {
+		return nil, p.errorf("se esperaba `)` despues de las cláusulas del for, llegó %v", p.peek())
+	}
+
+	body, err := p.statement()
+	if err != nil {
+		return nil, err
+	}
+
+	// de adentro hacia afuera
+	if increment != nil {
+		body = &BlockStmt{Statements: []Stmt{body, &ExpressionStmt{Expression: increment}}}
+	}
+
+	// sin condicion el ciclo es infinito
+	if condition == nil {
+		condition = &LiteralExpr{Value: true}
+	}
+	body = &WhileStmt{Condition: condition, Body: body}
+
+	// la inicializacion corre una sola vez, antes del while
+	if initializer != nil {
+		body = &BlockStmt{Statements: []Stmt{initializer, body}}
+	}
+
+	return body, nil
+}
+
+// condition lee la condicion entre parentesis que va despues de un if o un
+// while.
+func (p *Parser) condition(keyword string) (Expr, error) {
+	if !p.match(LEFT_PAREN) {
+		return nil, p.errorf("se esperaba `(` despues de %s, llegó %v", keyword, p.peek())
+	}
+	condition, err := p.expression()
+	if err != nil {
+		return nil, err
+	}
+	if !p.match(RIGHT_PAREN) {
+		return nil, p.errorf("se esperaba `)` despues de la condición, llegó %v", p.peek())
+	}
+	return condition, nil
 }
 
 // La llave de apertura ya la consumio quien llama. Adentro va declaration y no
@@ -134,7 +286,9 @@ func (p *Parser) expectSemicolon(after string) error {
 // evaluandose primero:
 //
 //	expression → assignment
-//	assignment → IDENTIFIER "=" assignment | equality
+//	assignment → IDENTIFIER "=" assignment | logic_or
+//	logic_or   → logic_and ( "or" logic_and )*
+//	logic_and  → equality ( "and" equality )*
 //	equality   → comparison ( ( "!=" | "==" ) comparison )*
 //	comparison → term ( ( ">" | ">=" | "<" | "<=" ) term )*
 //	term       → factor ( ( "-" | "+" ) factor )*
@@ -152,7 +306,7 @@ func (p *Parser) expression() (Expr, error) {
 // =, se revisa que lo que quedo sea una variable, que es lo unico a lo que se
 // le puede asignar.
 func (p *Parser) assignment() (Expr, error) {
-	target, err := p.equality()
+	target, err := p.logicOr()
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +327,38 @@ func (p *Parser) assignment() (Expr, error) {
 	}
 
 	return &AssignExpr{Name: variable.Name, Value: value}, nil
+}
+
+// a or b and c queda a or (b and c).
+func (p *Parser) logicOr() (Expr, error) {
+	return p.logical(p.logicAnd, OR)
+}
+
+func (p *Parser) logicAnd() (Expr, error) {
+	return p.logical(p.equality, AND)
+}
+
+// logical tiene la misma forma que binary, pero arma LogicalExpr en vez de
+// BinaryExpr. El nodo distinto es lo que le avisa al interprete que tiene que
+// cortocircuitar.
+func (p *Parser) logical(operand func() (Expr, error), operator TokenType) (Expr, error) {
+	expr, err := operand()
+	if err != nil {
+		return nil, err
+	}
+
+	for p.match(operator) {
+		op := p.previous()
+
+		right, err := operand()
+		if err != nil {
+			return nil, err
+		}
+
+		expr = &LogicalExpr{Left: expr, Operator: op, Right: right}
+	}
+
+	return expr, nil
 }
 
 func (p *Parser) equality() (Expr, error) {
