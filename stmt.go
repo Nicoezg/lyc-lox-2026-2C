@@ -1,0 +1,31 @@
+package main
+
+import "fmt"
+
+// Stmt es una instruccion. Algo que se ejecuta por lo que hace, no por el
+// valor que da.
+type Stmt interface {
+	stmt()
+}
+
+// ExpressionStmt es una expresion usada como instruccion
+type ExpressionStmt struct {
+	Expression Expr
+}
+
+func (s *ExpressionStmt) stmt() {}
+
+func (s *ExpressionStmt) String() string {
+	return fmt.Sprintf("%v", s.Expression)
+}
+
+// PrintStmt evalua una expresion y muestra el resultado
+type PrintStmt struct {
+	Expression Expr
+}
+
+func (s *PrintStmt) stmt() {}
+
+func (s *PrintStmt) String() string {
+	return fmt.Sprintf("(print %v)", s.Expression)
+}

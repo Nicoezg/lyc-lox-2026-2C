@@ -23,26 +23,52 @@ func NewParser(tokens []Token) *Parser {
 	return &Parser{tokens: tokens}
 }
 
-// Parse devuelve el arbol de la expresion. Ante el primer error corta y lo
-// devuelve, sin arbol.
-func (p *Parser) Parse() (Expr, error) {
-	// el arbol puede ser nil
-	if len(p.tokens) == 0 || p.isAtEnd() {
-		return &LiteralExpr{Value: nil}, nil
+// Parse devuelve las instrucciones del programa, en orden. Ante el primer
+// error corta y lo devuelve, sin instrucciones.
+func (p *Parser) Parse() ([]Stmt, error) {
+	var statements []Stmt
+
+	for len(p.tokens) > 0 && !p.isAtEnd() {
+		statement, err := p.statement()
+		if err != nil {
+			return nil, err
+		}
+		statements = append(statements, statement)
+	}
+
+	return statements, nil
+}
+
+// Una instruccion que no arranca con una palabra reservada conocida se
+// intenta leer como expresion, por eso exprStmt va ultima.
+func (p *Parser) statement() (Stmt, error) {
+	if p.match(PRINT) {
+		value, err := p.expression()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expectSemicolon("el valor a imprimir"); err != nil {
+			return nil, err
+		}
+		return &PrintStmt{Expression: value}, nil
 	}
 
 	expr, err := p.expression()
 	if err != nil {
 		return nil, err
 	}
-
-	// si la expresion termino y todavia quedan tokens, el usuario escribio
-	// algo que no llegamos a entender
-	if !p.isAtEnd() {
-		return nil, p.errorf("sobra %v despues de la expresión", p.peek())
+	if err := p.expectSemicolon("la expresión"); err != nil {
+		return nil, err
 	}
+	return &ExpressionStmt{Expression: expr}, nil
+}
 
-	return expr, nil
+// expectSemicolon exige el ; que cierra toda instruccion.
+func (p *Parser) expectSemicolon(after string) error {
+	if !p.match(SEMICOLON) {
+		return p.errorf("se esperaba `;` despues de %s, llegó %v", after, p.peek())
+	}
+	return nil
 }
 
 // cada regla llama a la de abajo,

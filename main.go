@@ -2,22 +2,67 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 )
 
-// scanning y parsing cortan el pipeline antes de evaluar, para poder mirar
+// scanning y parsing cortan el pipeline antes de ejecutar, para poder mirar
 // que produjo cada etapa.
 var (
 	scanning = flag.Bool("scanning", false, "cortar después del scanner y mostrar los tokens")
 	parsing  = flag.Bool("parsing", false, "cortar después del parser y mostrar el árbol")
 )
 
+// Codigos de salida al correr un archivo
+const (
+	exitUsage   = 64 // argumentos mal pasados
+	exitData    = 65 // el codigo fuente no escanea o no parsea
+	exitNoInput = 66 // no se pudo leer el archivo
+	exitRuntime = 70 // el codigo era valido pero fallo al ejecutarse
+)
+
 func main() {
 	flag.Parse()
 
+	switch flag.NArg() {
+	case 0:
+		runPrompt()
+	case 1:
+		runFile(flag.Arg(0))
+	default:
+		fmt.Fprintln(os.Stderr, "uso: lox [--scanning | --parsing] [programa.lox]")
+		os.Exit(exitUsage)
+	}
+}
+
+// runFile ejecuta un archivo entero de una sola vez
+func runFile(path string) {
+	source, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(exitNoInput)
+	}
+
+	err = run(NewInterpreter(), string(source))
+	if err == nil {
+		return
+	}
+
+	fmt.Fprintln(os.Stderr, err)
+
+	var scanErr *ScanError
+	var parseErr *ParseError
+	if errors.As(err, &scanErr) || errors.As(err, &parseErr) {
+		os.Exit(exitData)
+	}
+	os.Exit(exitRuntime)
+}
+
+// runPrompt es el REPL: ejecuta de a una linea, y un error no corta la sesion.
+func runPrompt() {
 	interpreter := NewInterpreter()
 	input := bufio.NewScanner(os.Stdin)
 
@@ -30,7 +75,9 @@ func main() {
 			break
 		}
 
-		run(interpreter, input.Text())
+		if err := run(interpreter, input.Text()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	}
 
 	if err := input.Err(); err != nil {
@@ -39,42 +86,32 @@ func main() {
 	}
 }
 
-// run lleva una linea por el pipeline completo, o hasta donde digan las flags.
-func run(interpreter *Interpreter, source string) {
+// run lleva un source por el pipeline completo, o hasta donde digan
+// las flags.
+func run(interpreter *Interpreter, source string) error {
 	tokens, err := NewScanner(source).Scan()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
+		return err
 	}
 
 	if *scanning {
 		printTokens(tokens)
-		return
+		return nil
 	}
 
-	// una linea vacia o con solo un comentario no tiene nada que mostrar
-	if len(tokens) == 1 {
-		return
-	}
-
-	tree, err := NewParser(tokens).Parse()
+	statements, err := NewParser(tokens).Parse()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
+		return err
 	}
 
 	if *parsing {
-		fmt.Println(tree)
-		return
+		for _, statement := range statements {
+			fmt.Println(statement)
+		}
+		return nil
 	}
 
-	value, err := interpreter.Evaluate(tree)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	fmt.Println(Stringify(value))
+	return interpreter.Interpret(statements)
 }
 
 func printTokens(tokens []Token) {

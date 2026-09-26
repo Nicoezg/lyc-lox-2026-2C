@@ -23,15 +23,43 @@ func NewInterpreter() *Interpreter {
 	return &Interpreter{}
 }
 
-// Evaluate calcula el valor de una expresion. El resultado es siempre uno de
+// Interpret ejecuta las instruccions una por una
+func (i *Interpreter) Interpret(statements []Stmt) error {
+	for _, statement := range statements {
+		if err := i.execute(statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (i *Interpreter) execute(statement Stmt) error {
+	switch node := statement.(type) {
+	case *ExpressionStmt:
+		_, err := i.evaluate(node.Expression)
+		return err
+
+	case *PrintStmt:
+		value, err := i.evaluate(node.Expression)
+		if err != nil {
+			return err
+		}
+		fmt.Println(Stringify(value))
+		return nil
+	}
+
+	return fmt.Errorf("instrucción desconocida: %T", statement)
+}
+
+// evaluate calcula el valor de una expresion. El resultado es siempre uno de
 // los cuatro tipos de Lox: float64, string, bool o nil.
-func (i *Interpreter) Evaluate(expr Expr) (any, error) {
+func (i *Interpreter) evaluate(expr Expr) (any, error) {
 	switch node := expr.(type) {
 	case *LiteralExpr:
 		return node.Value, nil
 
 	case *GroupingExpr:
-		return i.Evaluate(node.Inner)
+		return i.evaluate(node.Inner)
 
 	case *UnaryExpr:
 		return i.unary(node)
@@ -44,7 +72,7 @@ func (i *Interpreter) Evaluate(expr Expr) (any, error) {
 }
 
 func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
-	right, err := i.Evaluate(node.Right)
+	right, err := i.evaluate(node.Right)
 	if err != nil {
 		return nil, err
 	}
@@ -65,12 +93,12 @@ func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
 }
 
 func (i *Interpreter) binary(node *BinaryExpr) (any, error) {
-	left, err := i.Evaluate(node.Left)
+	left, err := i.evaluate(node.Left)
 	if err != nil {
 		return nil, err
 	}
 
-	right, err := i.Evaluate(node.Right)
+	right, err := i.evaluate(node.Right)
 	if err != nil {
 		return nil, err
 	}
