@@ -1,14 +1,17 @@
 package main
 
 // Environment es donde viven las variables. Cada nombre apunta a su valor
-// actual.
+// actual. Los entornos se encadenan. Cada bloque tiene el suyo, que apunta al del
+// bloque padre, y asi hasta el global.
 type Environment struct {
-	values map[string]any
+	values    map[string]any
+	enclosing *Environment
 }
 
-// NewEnvironment arma un entorno vacio.
-func NewEnvironment() *Environment {
-	return &Environment{values: map[string]any{}}
+// NewEnvironment arma un entorno vacio dentro de enclosing. Para el global,
+// enclosing es nil.
+func NewEnvironment(enclosing *Environment) *Environment {
+	return &Environment{values: map[string]any{}, enclosing: enclosing}
 }
 
 // Define crea una variable
@@ -16,21 +19,29 @@ func (e *Environment) Define(name string, value any) {
 	e.values[name] = value
 }
 
-// Get devuelve el valor de una variable. El ok del map es imprescindible, una variable declarada sin valor guarda
+// Get devuelve el valor de una variable. Si no esta en este entorno la busca
+// en el entorno padre, y asi hasta el global. El ok del map es imprescindible, una variable declarada sin valor guarda
 // nil, y sin el ok no habria forma de distinguirla de una que no existe.
 func (e *Environment) Get(name Token) (any, error) {
-	value, ok := e.values[name.Lexeme]
-	if !ok {
-		return nil, runtimeErrorf(name, "variable no definida: %s", name.Lexeme)
+	if value, ok := e.values[name.Lexeme]; ok {
+		return value, nil
 	}
-	return value, nil
+	if e.enclosing != nil {
+		return e.enclosing.Get(name)
+	}
+	return nil, runtimeErrorf(name, "variable no definida: %s", name.Lexeme)
 }
 
-// Assign cambia el valor de una variable que ya existe.
+// Assign cambia el valor de una variable que ya existe. Sube por los entornos
+// igual que Get, asi que asignar adentro de un bloque cambia la variable del
+// entorno padre si no hay una mas cercana con el mismo nombre.
 func (e *Environment) Assign(name Token, value any) error {
-	if _, ok := e.values[name.Lexeme]; !ok {
-		return runtimeErrorf(name, "variable no definida: %s", name.Lexeme)
+	if _, ok := e.values[name.Lexeme]; ok {
+		e.values[name.Lexeme] = value
+		return nil
 	}
-	e.values[name.Lexeme] = value
-	return nil
+	if e.enclosing != nil {
+		return e.enclosing.Assign(name, value)
+	}
+	return runtimeErrorf(name, "variable no definida: %s", name.Lexeme)
 }

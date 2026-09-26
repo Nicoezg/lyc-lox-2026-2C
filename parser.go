@@ -72,6 +72,14 @@ func (p *Parser) varDeclaration() (Stmt, error) {
 // Una instruccion que no arranca con una palabra reservada conocida se
 // intenta leer como expresion, por eso exprStmt va ultima.
 func (p *Parser) statement() (Stmt, error) {
+	if p.match(LEFT_BRACE) {
+		statements, err := p.block()
+		if err != nil {
+			return nil, err
+		}
+		return &BlockStmt{Statements: statements}, nil
+	}
+
 	if p.match(PRINT) {
 		value, err := p.expression()
 		if err != nil {
@@ -91,6 +99,26 @@ func (p *Parser) statement() (Stmt, error) {
 		return nil, err
 	}
 	return &ExpressionStmt{Expression: expr}, nil
+}
+
+// La llave de apertura ya la consumio quien llama. Adentro va declaration y no
+// statement, porque en un bloque si se pueden declarar variables.
+func (p *Parser) block() ([]Stmt, error) {
+	var statements []Stmt
+
+	// el isAtEnd evita quedarse esperando para siempre si nunca se cierra
+	for p.peek().Type != RIGHT_BRACE && !p.isAtEnd() {
+		statement, err := p.declaration()
+		if err != nil {
+			return nil, err
+		}
+		statements = append(statements, statement)
+	}
+
+	if !p.match(RIGHT_BRACE) {
+		return nil, p.errorf("se esperaba `}` para cerrar el bloque, llegó %v", p.peek())
+	}
+	return statements, nil
 }
 
 // expectSemicolon exige el ; que cierra toda instruccion.

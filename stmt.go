@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Stmt es una instruccion. Algo que se ejecuta por lo que hace, no por el
 // valor que da.
@@ -43,4 +46,22 @@ func (s *VarStmt) String() string {
 		return fmt.Sprintf("(var %s)", s.Name.Lexeme)
 	}
 	return fmt.Sprintf("(var %s %v)", s.Name.Lexeme, s.Initializer)
+}
+
+// BlockStmt es una lista de instrucciones entre llaves, con su propio scope.
+// Lo que se declara adentro deja de existir al cerrar la llave.
+type BlockStmt struct {
+	Statements []Stmt
+}
+
+func (s *BlockStmt) stmt() {}
+
+func (s *BlockStmt) String() string {
+	var b strings.Builder
+	b.WriteString("(block")
+	for _, statement := range s.Statements {
+		fmt.Fprintf(&b, " %v", statement)
+	}
+	b.WriteString(")")
+	return b.String()
 }

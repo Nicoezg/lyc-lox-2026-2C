@@ -23,7 +23,7 @@ type Interpreter struct {
 }
 
 func NewInterpreter() *Interpreter {
-	return &Interpreter{environment: NewEnvironment()}
+	return &Interpreter{environment: NewEnvironment(nil)}
 }
 
 // Interpret ejecuta las instruccions una por una
@@ -63,9 +63,28 @@ func (i *Interpreter) execute(statement Stmt) error {
 		}
 		i.environment.Define(node.Name.Lexeme, value)
 		return nil
+
+	case *BlockStmt:
+		return i.executeBlock(node.Statements, NewEnvironment(i.environment))
 	}
 
 	return fmt.Errorf("instrucción desconocida: %T", statement)
+}
+
+// executeBlock corre las instrucciones dentro de environment y despues vuelve
+// al entorno que habia. La vuelta va en un defer para que pase siempre,
+// tambien si una instruccion falla.
+func (i *Interpreter) executeBlock(statements []Stmt, environment *Environment) error {
+	previous := i.environment
+	i.environment = environment
+	defer func() { i.environment = previous }()
+
+	for _, statement := range statements {
+		if err := i.execute(statement); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // evaluate calcula el valor de una expresion. El resultado es siempre uno de
