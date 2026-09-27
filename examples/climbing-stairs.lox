@@ -1,0 +1,51 @@
+// LeetCode 70: Climbing Stairs
+// https://leetcode.com/problems/climbing-stairs/
+//
+// Hay una escalera de n escalones y se puede subir de a 1 o de a 2.
+// De cuantas formas distintas se llega arriba?
+
+// version recursiva: sigue la idea tal cual, pero recalcula los mismos
+// escalones muchas veces
+fun climbStairsRecursive(n) {
+  if (n <= 2) return n;
+  return climbStairsRecursive(n - 1) + climbStairsRecursive(n - 2);
+}
+
+// version iterativa: sube de a un escalon y solo recuerda los dos anteriores
+fun climbStairs(n) {
+  if (n <= 2) return n;
+
+  var twoBelow = 1;
+  var oneBelow = 2;
+  for (var step = 3; step <= n; step = step + 1) {
+    var current = oneBelow + twoBelow;
+    twoBelow = oneBelow;
+    oneBelow = current;
+  }
+  return oneBelow;
+}
+
+fun check(name, got, expected) {
+  if (got == expected) {
+    print name + ": ok";
+  } else {
+    print name + ": FALLO, se esperaba";
+    print expected;
+    print "y dio";
+    print got;
+  }
+}
+
+check("n = 2", climbStairs(2), 2);
+check("n = 3", climbStairs(3), 3);
+
+check("n = 45", climbStairs(45), 1836311903);
+
+for (var n = 1; n <= 20; n = n + 1) {
+  if (climbStairs(n) != climbStairsRecursive(n)) {
+    print "las versiones no coinciden";
+  }
+}
+
+print "formas de subir 10 escalones:";
+print climbStairs(10);
