@@ -1,0 +1,16 @@
+// closures: cada llamada busca y modifica una variable del entorno padre
+fun makeCounter() {
+  var count = 0;
+  fun increment() {
+    count = count + 1;
+    return count;
+  }
+  return increment;
+}
+
+var counter = makeCounter();
+var last = 0;
+for (var i = 0; i < 100000; i = i + 1) {
+  last = counter();
+}
+print last;

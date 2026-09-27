@@ -1,0 +1,17 @@
+// variables declaradas en bloques padre, varios niveles hacia arriba
+var total = 0;
+{
+  var a = 1;
+  {
+    var b = 2;
+    {
+      var c = 3;
+      for (var i = 0; i < 100000; i = i + 1) {
+        {
+          total = total + a + b + c;
+        }
+      }
+    }
+  }
+}
+print total;

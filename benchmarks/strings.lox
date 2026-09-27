@@ -1,0 +1,9 @@
+// concatenacion y comparacion de cadenas
+var s = "";
+var matches = 0;
+for (var i = 0; i < 20000; i = i + 1) {
+  s = s + "a";
+  if (s == "aaaaaaaaaa") matches = matches + 1;
+  if (s != "b") matches = matches + 1;
+}
+print matches;
