@@ -19,7 +19,7 @@ var (
 // Codigos de salida al correr un archivo
 const (
 	exitUsage   = 64 // argumentos mal pasados
-	exitData    = 65 // el codigo fuente no escanea o no parsea
+	exitData    = 65 // el codigo fuente no escanea, no parsea o no resuelve
 	exitNoInput = 66 // no se pudo leer el archivo
 	exitRuntime = 70 // el codigo era valido pero fallo al ejecutarse
 )
@@ -55,7 +55,8 @@ func runFile(path string) {
 
 	var scanErr *ScanError
 	var parseErr *ParseError
-	if errors.As(err, &scanErr) || errors.As(err, &parseErr) {
+	var resolveErr *ResolveError
+	if errors.As(err, &scanErr) || errors.As(err, &parseErr) || errors.As(err, &resolveErr) {
 		os.Exit(exitData)
 	}
 	os.Exit(exitRuntime)
@@ -109,6 +110,10 @@ func run(interpreter *Interpreter, source string) error {
 			fmt.Println(statement)
 		}
 		return nil
+	}
+
+	if err := NewResolver(interpreter).Resolve(statements); err != nil {
+		return err
 	}
 
 	return interpreter.Interpret(statements)

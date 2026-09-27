@@ -19,14 +19,34 @@ func (e *RuntimeError) Error() string {
 // Interpreter recorre el arbol y lo ejecuta. Guarda el entorno, asi que las
 // variables duran lo que dura el Interpreter. globals es el entorno de más afuera
 // (padre de padres)
+//
+// locals guarda, para cada uso de una variable local, a cuantos entornos
+// de distancia esta su declaracion. Lo llena el resolver antes de
+// ejecutar.
 type Interpreter struct {
 	globals     *Environment
 	environment *Environment
+	locals map[Expr]int
 }
 
 func NewInterpreter() *Interpreter {
 	globals := NewEnvironment(nil)
-	return &Interpreter{globals: globals, environment: globals}
+	return &Interpreter{globals: globals, environment: globals, locals: map[Expr]int{}}
+}
+
+// resolve es como el resolver le anota al interprete la distancia de una
+// variable local.
+func (i *Interpreter) resolve(expr Expr, depth int) {
+	i.locals[expr] = depth
+}
+
+// lookUpVariable busca una variable donde dijo el resolver. Si es local, va
+// directo a ese entorno. Si no, es global y se busca por nombre.
+func (i *Interpreter) lookUpVariable(name Token, expr Expr) (any, error) {
+	if distance, ok := i.locals[expr]; ok {
+		return i.environment.GetAt(distance, name.Lexeme), nil
+	}
+	return i.globals.Get(name)
 }
 
 // Interpret ejecuta las instruccions una por una
@@ -35,7 +55,8 @@ func (i *Interpreter) Interpret(statements []Stmt) error {
 		err := i.execute(statement)
 
 		// si un return llego hasta aca, no habia ninguna funcion que lo
-		// atajara, estaba escrito afuera de toda funcion
+		// atajara, estaba escrito afuera de toda funcion. Con el resolver no
+		// deberia pasar, porque lo rechaza antes de ejecutar
 		if ret, ok := err.(*returnSignal); ok {
 			return runtimeErrorf(ret.keyword, "return afuera de una función")
 		}
@@ -168,14 +189,17 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 		return i.evaluate(node.Inner)
 
 	case *VariableExpr:
-		return i.environment.Get(node.Name)
+		return i.lookUpVariable(node.Name, node)
 
 	case *AssignExpr:
 		value, err := i.evaluate(node.Value)
 		if err != nil {
 			return nil, err
 		}
-		if err := i.environment.Assign(node.Name, value); err != nil {
+		// si es local va directo a su entorno, si no es global
+		if distance, ok := i.locals[node]; ok {
+			i.environment.AssignAt(distance, node.Name.Lexeme, value)
+		} else if err := i.globals.Assign(node.Name, value); err != nil {
 			return nil, err
 		}
 		return value, nil

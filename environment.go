@@ -45,3 +45,25 @@ func (e *Environment) Assign(name Token, value any) error {
 	}
 	return runtimeErrorf(name, "variable no definida: %s", name.Lexeme)
 }
+
+// GetAt y AssignAt van directo al entorno que está 'distance' niveles mas
+// arriba, sin buscar por nombre en el camino. La distancia la calculó el
+// resolver, que ya se aseguro de que la variable este ahi: por eso no hay
+// chequeo ni error.
+func (e *Environment) GetAt(distance int, name string) any {
+	return e.ancestor(distance).values[name]
+}
+
+func (e *Environment) AssignAt(distance int, name string, value any) {
+	e.ancestor(distance).values[name] = value
+}
+
+// ancestor sube 'distance' veces por los entornos padre. Con distance 0 es el
+// propio entorno.
+func (e *Environment) ancestor(distance int) *Environment {
+	environment := e
+	for i := 0; i < distance; i++ {
+		environment = environment.enclosing
+	}
+	return environment
+}
