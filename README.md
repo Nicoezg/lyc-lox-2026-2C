@@ -56,3 +56,21 @@ Medido con el `time` de bash, una corrida por programa.
 - golox es unas 50 vecs más rápido que plox. Los dos recorren el árbol igual, la diferencia es Go contra Python.
 - clox es unas 10 veces más rápido que golox, por ser bytecode en vez de un árbol.
 - Con cadenas golox le gana a clox: clox guarda cada cadena nueva en una tabla y la recorre entera para hashearla, en Go concatenar es solo copiar.
+
+## Tests
+
+Hay un archivo de tests por etapa del intérprete. Cada uno es una tabla de casos: una entrada y lo que tiene que salir.
+
+```sh
+go test ./...
+```
+
+| archivo | qué prueba |
+|---|---|
+| `scanner_test.go` | tokens, palabras reservadas contra identificadores (`or orquidea`), comentarios, números de línea |
+| `parser_test.go` | el árbol impreso, como lo muestra `--parsing`: precedencia, asociatividad, `else`, `for`, funciones |
+| `resolver_test.go` | programas que tiene que rechazar, como `var a = a;`, y válidos que no, como redeclarar una global |
+| `interpreter_test.go` | resultados de operaciones, funciones y closures, incluido el bug de closures, y errores al ejecutar |
+
+- Los tests del intérprete no miran lo que imprime `print`. Guardan el resultado en una variable global `result` y la leen desde el entorno global.
+- Los de errores chequean el tipo de error (`ScanError`, `ParseError`, `ResolveError` o `RuntimeError`) y no el texto del mensaje, así los mensajes se pueden cambiar sin romper los tests.
