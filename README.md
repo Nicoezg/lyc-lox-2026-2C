@@ -57,6 +57,23 @@ Medido con el `time` de bash, una corrida por programa.
 - clox es unas 10 veces más rápido que golox, por ser bytecode en vez de un árbol.
 - Con cadenas golox le gana a clox: clox guarda cada cadena nueva en una tabla y la recorre entera para hashearla, en Go concatenar es solo copiar.
 
+### Por etapa del desarrollo
+
+Los mismos programas, corridos con golox compilado en tres commits del historial.
+
+| programa | control de flujo (`d2fce91`) | funciones (`b30fa39`) | resolver (`5f358e1`) |
+|---|---:|---:|---:|
+| `fib.lox` | no corre, no hay `fun` | 49 ms | 55 ms |
+| `closures.lox` | no corre, no hay `fun` | 73 ms | 83 ms |
+| `loops.lox` | 72 ms | 67 ms | 68 ms |
+| `scopes.lox` | 94 ms | 85 ms | 77 ms |
+| `strings.lox` | 57 ms | 57 ms | 57 ms |
+
+- El resolver no hizo más rápido todo. Se agregó para arreglar el bug de closures, no por velocidad.
+- En `scopes.lox` mejoró: las variables están varios entornos padre arriba, y antes había que buscar el nombre subiendo de a un entorno. Ahora va directo a la distancia que calculó el resolver.
+- En `fib.lox` y `closures.lox` empeoró: cada acceso a una variable busca primero en `locals` y después en el entorno. Para `n`, que está en el entorno actual, antes alcanzaba con una sola búsqueda.
+- En `loops.lox` y `strings.lox` casi no cambia.
+
 ## Tests
 
 Hay un archivo de tests por etapa del intérprete. Cada uno es una tabla de casos: una entrada y lo que tiene que salir.
