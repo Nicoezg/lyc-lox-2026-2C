@@ -1,5 +1,23 @@
 # golox
 
+## Cómo usarlo
+
+### REPL
+
+```sh
+go run .
+```
+
+Cada línea se ejecuta al apretar Enter y cada instrucción termina en `;`.  Ctrl-D para salir.
+
+### Ejemplo
+
+En `examples/climbing-stairs.lox` está resuelto el problema 70 de LeetCode, [Climbing Stairs](https://leetcode.com/problems/climbing-stairs/): de cuántas formas se puede subir una escalera de `n` escalones, subiendo de a 1 o de a 2. Tiene una versión recursiva y una con un `for`, y chequea los casos del enunciado.
+
+```sh
+go run . examples/climbing-stairs.lox
+```
+
 ## Diferencias de la implementación
 
 Comparado con [plox](https://github.com/FdelMazo/plox):
