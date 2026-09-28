@@ -14,3 +14,27 @@ Comparado con [plox](https://github.com/FdelMazo/plox):
 - **%**: en plox, `-7 % 3` da `2`, porque Python toma el signo del divisor. Nosotros seguimos a `math.Mod` de Go, que toma el signo del dividendo y da `-1`.
 - **REPL**: plox imprime el valor de la última instrucción aunque no haya `print`. Acá, como en el libro, solo se ve lo que imprime `print`.
 - **Igualdad**: el libro dice que valores de distinto tipo nunca son iguales. En plox, `true == 1` da `true`, porque en Python `bool` es un subtipo de `int` y `True == 1`. Acá da `false`, porque Go al comparar dos `any` también compara el tipo.
+
+## Benchmarks
+
+En `benchmarks/` hay cinco programas que comparan golox contra [plox](https://github.com/FdelMazo/plox) y contra clox, el intérprete en C de [Crafting Interpreters](https://github.com/munificent/craftinginterpreters).
+
+```sh
+./benchmarks/run.sh
+```
+
+La primera vez clona y arma plox y clox adentro de `benchmarks/`. Hace falta tener `go`, `git`, `uv`, `make` y `gcc`.
+
+| programa | qué mide | golox | plox | clox |
+|---|---|---:|---:|---:|
+| `fib.lox` | `fib(23)` recursivo, llamadas a función | 0.055s | 2.796s | 0.005s |
+| `loops.lox` | dos `for` anidados, 100 mil vueltas | 0.077s | 4.120s | 0.006s |
+| `closures.lox` | 100 mil llamadas a un contador | 0.079s | 4.546s | 0.013s |
+| `scopes.lox` | variables 4 bloques padre arriba | 0.080s | 4.257s | 0.006s |
+| `strings.lox` | 20 mil concatenaciones | 0.064s | 1.256s | 0.218s |
+
+Medido con el `time` de bash, una corrida por programa.
+
+- golox es unas 50 vecs más rápido que plox. Los dos recorren el árbol igual, la diferencia es Go contra Python.
+- clox es unas 10 veces más rápido que golox, por ser bytecode en vez de un árbol.
+- Con cadenas golox le gana a clox: clox guarda cada cadena nueva en una tabla y la recorre entera para hashearla, en Go concatenar es solo copiar.
