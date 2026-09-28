@@ -1,0 +1,134 @@
+package tests
+
+import "testing"
+
+// Los programas imprimen lo que se quiere chequear, y se compara la salida
+// entera. Si imprimen varias cosas, van una por linea.
+func TestInterpreterSalida(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{name: "precedencia", source: "print 1 + 2 * 3 - 4;", want: "3"},
+		{name: "concatenacion", source: `print "hola" + "chau";`, want: "holachau"},
+		{name: "el resto lleva el signo del dividendo", source: "print -7 % 3;", want: "-1"},
+		{name: "or devuelve el operando", source: `print nil or "x";`, want: "x"},
+		{name: "and devuelve el operando", source: "print 1 and nil;", want: "nil"},
+		{name: "nil es igual a nil", source: "print nil == nil;", want: "true"},
+		{name: "no convierte tipos al comparar", source: `print "1" == 1;`, want: "false"},
+		{
+			name:   "parametros",
+			source: "fun sumar(a, b) { return a + b; } print sumar(1, 2);",
+			want:   "3",
+		},
+		{
+			name: "recursion",
+			source: `
+				fun fib(n) {
+					if (n <= 1) return n;
+					return fib(n - 2) + fib(n - 1);
+				}
+				print fib(10);`,
+			want: "55",
+		},
+		{
+			name: "return corta la funcion desde adentro de un while",
+			source: `
+				fun primeroMayorA(n) {
+					var i = 0;
+					while (true) {
+						if (i > n) return i;
+						i = i + 1;
+					}
+				}
+				print primeroMayorA(3);`,
+			want: "4",
+		},
+		{name: "sin return devuelve nil", source: "fun f() {} print f();", want: "nil"},
+		{name: "return vacio devuelve nil", source: "fun f() { return; } print f();", want: "nil"},
+		{
+			name: "closure con estado propio",
+			source: `
+				fun contador() {
+					var i = 0;
+					fun contar() { i = i + 1; return i; }
+					return contar;
+				}
+				var c = contador();
+				print c();
+				print c();`,
+			want: "1\n2",
+		},
+		{
+			// sin el resolver, la segunda llamada veria la a del bloque
+			name: "closure bug",
+			source: `
+				var a = "global";
+				{
+					fun f() { print a; }
+					f();
+					var a = "bloque";
+					f();
+				}`,
+			want: "global\nglobal",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := run(t, test.source)
+			if got.exit != 0 {
+				t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
+			}
+			if got.stdout != test.want {
+				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
+			}
+		})
+	}
+}
+
+func TestInterpreterErrores(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{name: "division por cero", source: "1 / 0;"},
+		{name: "modulo por cero", source: "1 % 0;"},
+		{name: "restar un string", source: `"a" - 1;`},
+		{name: "negar algo que no es numero", source: `-"a";`},
+		{name: "llamar algo que no es funcion", source: `"f"();`},
+		{name: "cantidad de argumentos incorrecta", source: "fun f(a, b) {} f(1);"},
+		{name: "variable sin declarar", source: "print x;"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := run(t, test.source); got.exit != exitRuntime {
+				t.Errorf("golox %q salió con %d, se esperaba %d", test.source, got.exit, exitRuntime)
+			}
+		})
+	}
+}
+
+// Como muestra print cada tipo de valor, que no es como lo muestra Go.
+func TestInterpreterImprimeValores(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{source: "print 4;", want: "4"},
+		{source: "print 2.5;", want: "2.5"},
+		{source: "print 1000000;", want: "1000000"},
+		{source: "print nil;", want: "nil"},
+		{source: "print true;", want: "true"},
+		{source: `print "hola";`, want: "hola"},
+		{source: "fun sumar(a, b) {} print sumar;", want: "<fn sumar>"},
+	}
+
+	for _, test := range tests {
+		if got := run(t, test.source); got.stdout != test.want {
+			t.Errorf("golox %q imprimió %q, se esperaba %q", test.source, got.stdout, test.want)
+		}
+	}
+}

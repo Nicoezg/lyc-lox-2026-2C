@@ -1,23 +1,9 @@
-package main
+package tests
 
-import (
-	"errors"
-	"fmt"
-	"strings"
-	"testing"
-)
+import "testing"
 
-// parse escanea y parsea source, sin resolver ni ejecutar.
-func parse(source string) ([]Stmt, error) {
-	tokens, err := NewScanner(source).Scan()
-	if err != nil {
-		return nil, err
-	}
-	return NewParser(tokens).Parse()
-}
-
-// Los arboles se comparan escritos como los muestra --parsing: cada operacion
-// va entre parentesis, asi que la precedencia se ve en como quedan anidados.
+// Con --parsing golox corta despues del parser e imprime el arbol. Como cada
+// operacion va entre parentesis, la precedencia se ve en como quedan anidados.
 func TestParserArbol(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -63,18 +49,12 @@ func TestParserArbol(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			statements, err := parse(test.source)
-			if err != nil {
-				t.Fatalf("parse(%q) falló: %v", test.source, err)
+			got := run(t, test.source, "--parsing")
+			if got.exit != 0 {
+				t.Fatalf("golox --parsing salió con %d: %s", got.exit, got.stderr)
 			}
-
-			printed := make([]string, 0, len(statements))
-			for _, statement := range statements {
-				printed = append(printed, fmt.Sprint(statement))
-			}
-
-			if got := strings.Join(printed, "\n"); got != test.want {
-				t.Errorf("parse(%q)\n got: %s\nwant: %s", test.source, got, test.want)
+			if got.stdout != test.want {
+				t.Errorf("golox --parsing %q\n got: %s\nwant: %s", test.source, got.stdout, test.want)
 			}
 		})
 	}
@@ -92,11 +72,8 @@ func TestParserErrores(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := parse(test.source)
-
-			var parseErr *ParseError
-			if !errors.As(err, &parseErr) {
-				t.Errorf("parse(%q) = %v, se esperaba un ParseError", test.source, err)
+			if got := run(t, test.source, "--parsing"); got.exit != exitData {
+				t.Errorf("golox --parsing %q salió con %d, se esperaba %d", test.source, got.exit, exitData)
 			}
 		})
 	}

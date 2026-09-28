@@ -1,21 +1,10 @@
-package main
+package tests
 
-import (
-	"errors"
-	"testing"
-)
+import "testing"
 
-// resolve lleva source hasta el resolver, sin ejecutar.
-func resolve(t *testing.T, source string) error {
-	t.Helper()
-
-	statements, err := parse(source)
-	if err != nil {
-		t.Fatalf("parse(%q) falló: %v", source, err)
-	}
-	return NewResolver(NewInterpreter()).Resolve(statements)
-}
-
+// Un error del resolver sale con el mismo codigo que uno del parser. Para
+// saber que lo rechazo el resolver, primero se chequea que --parsing lo
+// acepte.
 func TestResolverErrores(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -28,11 +17,11 @@ func TestResolverErrores(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := resolve(t, test.source)
-
-			var resolveErr *ResolveError
-			if !errors.As(err, &resolveErr) {
-				t.Errorf("Resolve(%q) = %v, se esperaba un ResolveError", test.source, err)
+			if got := run(t, test.source, "--parsing"); got.exit != 0 {
+				t.Fatalf("el parser lo rechazó: %s", got.stderr)
+			}
+			if got := run(t, test.source); got.exit != exitData {
+				t.Errorf("golox %q salió con %d, se esperaba %d", test.source, got.exit, exitData)
 			}
 		})
 	}
@@ -52,8 +41,8 @@ func TestResolverValidos(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if err := resolve(t, test.source); err != nil {
-				t.Errorf("Resolve(%q) = %v, se esperaba que no falle", test.source, err)
+			if got := run(t, test.source); got.exit != 0 {
+				t.Errorf("golox %q salió con %d: %s", test.source, got.exit, got.stderr)
 			}
 		})
 	}
