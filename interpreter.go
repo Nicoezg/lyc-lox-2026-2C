@@ -150,7 +150,11 @@ func (i *Interpreter) execute(statement Stmt) error {
 	case *ClassStmt:
 		methods := map[string]*LoxFunction{}
 		for _, method := range node.Methods {
-			methods[method.Name.Lexeme] = &LoxFunction{declaration: method, closure: i.environment}
+			methods[method.Name.Lexeme] = &LoxFunction{
+				declaration:   method,
+				closure:       i.environment,
+				isInitializer: method.Name.Lexeme == "init",
+			}
 		}
 		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme, methods: methods})
 		return nil

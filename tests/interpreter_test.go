@@ -106,6 +106,9 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "asignar una propiedad a algo que no es instancia", source: "var n = 1; n.x = 2;"},
 		{name: "llamar un metodo que no existe", source: "class A {} A().m();"},
 		{name: "cantidad de argumentos incorrecta en un metodo", source: "class A { m(a) {} } A().m();"},
+		{name: "faltan argumentos para init", source: "class A { init(x) {} } A();"},
+		{name: "sobran argumentos para init", source: "class A { init() {} } A(1);"},
+		{name: "un error adentro de init corta la creacion", source: "class A { init() { 1 / 0; } } A();"},
 	}
 
 	for _, test := range tests {
@@ -300,6 +303,43 @@ func TestInterpreterClases(t *testing.T) {
 				var a = A(); a.x = 7;
 				print a.f()();`,
 			want: "7",
+		},
+		{
+			name: "init recibe los argumentos de la clase",
+			source: `
+				class Punto { init(x, y) { this.x = x; this.y = y; } }
+				var p = Punto(1, 2);
+				print p.x;
+				print p.y;`,
+			want: "1\n2",
+		},
+		{
+			name:   "init sin parametros",
+			source: "class A { init() { this.x = 0; } } print A().x;",
+			want:   "0",
+		},
+		{
+			name:   "init puede llamar a otros metodos",
+			source: "class A { init() { this.x = this.doble(2); } doble(n) { return n * 2; } } print A().x;",
+			want:   "4",
+		},
+		{
+			name: "llamar a init directamente devuelve la instancia",
+			source: `
+				class Punto { init(x) { this.x = x; } }
+				var p = Punto(1);
+				print p.init(3) == p;
+				print p.x;`,
+			want: "true\n3",
+		},
+		{
+			name: "un return vacio en init devuelve la instancia",
+			source: `
+				class A { init() { this.x = 1; return; this.x = 2; } }
+				var a = A();
+				print a.x;
+				print a.init() == a;`,
+			want: "1\ntrue",
 		},
 	}
 

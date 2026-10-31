@@ -18,6 +18,7 @@ func TestResolverErrores(t *testing.T) {
 		{name: "parametro repetido en un metodo", source: "class A { m(a, a) {} }"},
 		{name: "this afuera de una clase", source: "print this;"},
 		{name: "this en una funcion afuera de una clase", source: "fun f() { return this; }"},
+		{name: "init devuelve un valor", source: "class A { init() { return 1; } }"},
 	}
 
 	for _, test := range tests {
@@ -44,6 +45,9 @@ func TestResolverValidos(t *testing.T) {
 		{name: "return adentro de una funcion", source: "fun f() { return 1; }"},
 		{name: "return adentro de un metodo", source: "class A { m() { return 1; } }"},
 		{name: "this adentro de un metodo", source: "class A { m() { return this; } }"},
+		{name: "return vacio en init", source: "class A { init() { return; } }"},
+		{name: "una funcion adentro de init puede devolver un valor", source: "class A { init() { fun f() { return 1; } } }"},
+		{name: "una funcion llamada init afuera de una clase puede devolver un valor", source: "fun init() { return 1; }"},
 	}
 
 	for _, test := range tests {

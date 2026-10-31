@@ -22,6 +22,7 @@ const (
 	noFunction functionType = iota
 	inFunction
 	inMethod
+	inInitializer
 )
 
 // classType dice si el resolver esta adentro de una clase, para saber si un
@@ -117,7 +118,11 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 		r.scopes[len(r.scopes)-1]["this"] = true
 
 		for _, method := range node.Methods {
-			if err := r.resolveFunction(method, inMethod); err != nil {
+			kind := inMethod
+			if method.Name.Lexeme == "init" {
+				kind = inInitializer
+			}
+			if err := r.resolveFunction(method, kind); err != nil {
 				return err
 			}
 		}
@@ -151,6 +156,9 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 	case *ReturnStmt:
 		if r.currentFunction == noFunction {
 			return &ResolveError{Line: node.Keyword.Line, Msg: "return afuera de una función"}
+		}
+		if node.Value != nil && r.currentFunction == inInitializer {
+			return &ResolveError{Line: node.Keyword.Line, Msg: "init no puede devolver un valor"}
 		}
 		if node.Value != nil {
 			return r.resolveExpression(node.Value)

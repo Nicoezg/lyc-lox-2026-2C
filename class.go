@@ -18,11 +18,20 @@ func (c *LoxClass) findMethod(name string) (*LoxFunction, bool) {
 }
 
 func (c *LoxClass) Arity() int {
+	if initializer, ok := c.findMethod("init"); ok {
+		return initializer.Arity()
+	}
 	return 0
 }
 
 func (c *LoxClass) Call(interpreter *Interpreter, arguments []any) (any, error) {
-	return &LoxInstance{class: c, fields: map[string]any{}}, nil
+	instance := &LoxInstance{class: c, fields: map[string]any{}}
+	if initializer, ok := c.findMethod("init"); ok {
+		if _, err := initializer.bind(instance).Call(interpreter, arguments); err != nil {
+			return nil, err
+		}
+	}
+	return instance, nil
 }
 
 func (c *LoxClass) String() string {
