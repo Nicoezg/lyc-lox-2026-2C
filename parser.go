@@ -41,6 +41,9 @@ func (p *Parser) Parse() ([]Stmt, error) {
 // Las declaraciones van aparte de las instrucciones comunes porque no pueden
 // aparecer en cualquier lado.
 func (p *Parser) declaration() (Stmt, error) {
+	if p.match(CLASS) {
+		return p.classDeclaration()
+	}
 	if p.match(FUN) {
 		return p.function()
 	}
@@ -48,6 +51,23 @@ func (p *Parser) declaration() (Stmt, error) {
 		return p.varDeclaration()
 	}
 	return p.statement()
+}
+
+// classDeclaration → "class" IDENTIFIER "{" "}"
+func (p *Parser) classDeclaration() (Stmt, error) {
+	if !p.match(IDENTIFIER) {
+		return nil, p.errorf("se esperaba el nombre de la clase, llegó %v", p.peek())
+	}
+	name := p.previous()
+
+	if !p.match(LEFT_BRACE) {
+		return nil, p.errorf("se esperaba `{` antes del cuerpo de la clase, llegó %v", p.peek())
+	}
+	if !p.match(RIGHT_BRACE) {
+		return nil, p.errorf("se esperaba `}` para cerrar la clase, llegó %v", p.peek())
+	}
+
+	return &ClassStmt{Name: name}, nil
 }
 
 // Es una declaracion y no un statement, igual que var. Una función no puede

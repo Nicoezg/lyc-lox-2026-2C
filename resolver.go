@@ -90,6 +90,14 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 		r.define(node.Name)
 		return r.resolveFunction(node)
 
+	case *ClassStmt:
+		// una clase es una variable mas, con la clase como valor
+		if err := r.declare(node.Name); err != nil {
+			return err
+		}
+		r.define(node.Name)
+		return nil
+
 	case *ExpressionStmt:
 		return r.resolveExpression(node.Expression)
 

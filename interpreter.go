@@ -147,6 +147,10 @@ func (i *Interpreter) execute(statement Stmt) error {
 		i.environment.Define(node.Name.Lexeme, function)
 		return nil
 
+	case *ClassStmt:
+		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme})
+		return nil
+
 	case *ReturnStmt:
 		var value any
 		if node.Value != nil {
@@ -261,7 +265,7 @@ func (i *Interpreter) call(node *CallExpr) (any, error) {
 
 	function, ok := callee.(Callable)
 	if !ok {
-		return nil, runtimeErrorf(node.Paren, "solo se pueden llamar funciones: %s", describe(callee))
+		return nil, runtimeErrorf(node.Paren, "solo se pueden llamar funciones y clases: %s", describe(callee))
 	}
 
 	if len(arguments) != function.Arity() {

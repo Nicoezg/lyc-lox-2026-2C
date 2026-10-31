@@ -45,6 +45,11 @@ func TestParserArbol(t *testing.T) {
 			source: "f(1)(2);",
 			want:   "(call (call f <1>) <2>)",
 		},
+		{
+			name:   "declaracion de clase",
+			source: "class Punto {}",
+			want:   "(class Punto)",
+		},
 	}
 
 	for _, test := range tests {
@@ -68,6 +73,8 @@ func TestParserErrores(t *testing.T) {
 		{name: "falta el punto y coma", source: "print 1"},
 		{name: "objetivo de asignacion invalido", source: "a + b = 1;"},
 		{name: "parentesis sin cerrar", source: "(1 + 2;"},
+		{name: "clase sin nombre", source: "class {}"},
+		{name: "clase sin cuerpo", source: "class A;"},
 	}
 
 	for _, test := range tests {

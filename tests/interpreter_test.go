@@ -100,6 +100,7 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "llamar algo que no es funcion", source: `"f"();`},
 		{name: "cantidad de argumentos incorrecta", source: "fun f(a, b) {} f(1);"},
 		{name: "variable sin declarar", source: "print x;"},
+		{name: "pasarle argumentos a una clase sin init", source: "class A {} A(1);"},
 	}
 
 	for _, test := range tests {
@@ -130,5 +131,43 @@ func TestInterpreterImprimeValores(t *testing.T) {
 		if got := run(t, test.source); got.stdout != test.want {
 			t.Errorf("golox %q imprimió %q, se esperaba %q", test.source, got.stdout, test.want)
 		}
+	}
+}
+
+func TestInterpreterClases(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{name: "imprimir una clase", source: "class Punto {} print Punto;", want: "<class Punto>"},
+		{name: "imprimir una instancia", source: "class Punto {} print Punto();", want: "<Punto instance>"},
+		{
+			name:   "cada llamada crea una instancia distinta",
+			source: "class A {} var a = A(); var b = A(); print a == a; print a == b;",
+			want:   "true\nfalse",
+		},
+		{
+			name:   "una clase se puede pasar como cualquier valor",
+			source: "class A {} fun crear(clase) { return clase(); } print crear(A);",
+			want:   "<A instance>",
+		},
+		{
+			name:   "clase declarada en un bloque",
+			source: "{ class A {} print A(); }",
+			want:   "<A instance>",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := run(t, test.source)
+			if got.exit != 0 {
+				t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
+			}
+			if got.stdout != test.want {
+				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
+			}
+		})
 	}
 }
