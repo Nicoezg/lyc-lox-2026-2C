@@ -14,6 +14,7 @@ func TestResolverErrores(t *testing.T) {
 		{name: "redeclarar en el mismo scope local", source: "{ var a = 1; var a = 2; }"},
 		{name: "return afuera de una funcion", source: "return 1;"},
 		{name: "redeclarar una clase en el mismo scope local", source: "{ class A {} class A {} }"},
+		{name: "leer una local en su propia inicializacion a traves de una propiedad", source: "var a = 1; { var a = a.x; }"},
 	}
 
 	for _, test := range tests {

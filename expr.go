@@ -137,3 +137,30 @@ func (e *CallExpr) String() string {
 	b.WriteString(")")
 	return b.String()
 }
+
+// GetExpr lee una propiedad de un objeto, como punto.x. Object puede ser
+// cualquier expresion, no solo una variable. En a.b.c el objeto de .c es a.b
+type GetExpr struct {
+	Object Expr
+	Name   Token
+}
+
+func (e *GetExpr) expr() {}
+
+func (e *GetExpr) String() string {
+	return fmt.Sprintf("(get %v %s)", e.Object, e.Name.Lexeme)
+}
+
+// SetExpr le asigna un valor a una propiedad, como punto.x = 1. Igual que
+// AssignExpr, es una expresion y devuelve el valor asignado.
+type SetExpr struct {
+	Object Expr
+	Name   Token
+	Value  Expr
+}
+
+func (e *SetExpr) expr() {}
+
+func (e *SetExpr) String() string {
+	return fmt.Sprintf("(set %v %s %v)", e.Object, e.Name.Lexeme, e.Value)
+}

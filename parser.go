@@ -38,6 +38,7 @@ func (p *Parser) Parse() ([]Stmt, error) {
 
 	return statements, nil
 }
+
 // Las declaraciones van aparte de las instrucciones comunes porque no pueden
 // aparecer en cualquier lado.
 func (p *Parser) declaration() (Stmt, error) {
@@ -377,7 +378,7 @@ func (p *Parser) expectSemicolon(after string) error {
 // evaluandose primero:
 //
 //	expression → assignment
-//	assignment → IDENTIFIER "=" assignment | logic_or
+//	assignment → ( call "." )? IDENTIFIER "=" assignment | logic_or
 //	logic_or   → logic_and ( "or" logic_and )*
 //	logic_and  → equality ( "and" equality )*
 //	equality   → comparison ( ( "!=" | "==" ) comparison )*
@@ -385,7 +386,7 @@ func (p *Parser) expectSemicolon(after string) error {
 //	term       → factor ( ( "-" | "+" ) factor )*
 //	factor     → unary ( ( "/" | "*" | "%" ) unary )*
 //	unary      → ( "!" | "-" ) unary | call
-//	call       → primary ( "(" arguments? ")" )*
+//	call       → primary ( "(" arguments? ")" | "." IDENTIFIER )*
 //	arguments  → expression ( "," expression )*
 //	primary    → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
 //	           | IDENTIFIER
@@ -396,8 +397,8 @@ func (p *Parser) expression() (Expr, error) {
 // Assignment tiene un problema que las demas reglas no. Al leer la a todavia
 // no se sabe si viene "a + 1" o "a = 1". En vez de mirar para adelante, se
 // parsea el lado izquierdo como cualquier expresion y, si despues aparece un
-// =, se revisa que lo que quedo sea una variable, que es lo unico a lo que se
-// le puede asignar.
+// =, se revisa que lo que quedo sea una variable o una propiedad, que es lo
+// unico a lo que se le puede asignar.
 func (p *Parser) assignment() (Expr, error) {
 	target, err := p.logicOr()
 	if err != nil {
@@ -414,12 +415,14 @@ func (p *Parser) assignment() (Expr, error) {
 		return nil, err
 	}
 
-	variable, ok := target.(*VariableExpr)
-	if !ok {
-		return nil, &ParseError{Line: equals.Line, Msg: "objetivo de asignación inválido"}
+	switch target := target.(type) {
+	case *VariableExpr:
+		return &AssignExpr{Name: target.Name, Value: value}, nil
+	case *GetExpr:
+		return &SetExpr{Object: target.Object, Name: target.Name, Value: value}, nil
 	}
 
-	return &AssignExpr{Name: variable.Name, Value: value}, nil
+	return nil, &ParseError{Line: equals.Line, Msg: "objetivo de asignación inválido"}
 }
 
 // a or b and c queda a or (b and c).
@@ -514,22 +517,33 @@ func (p *Parser) unary() (Expr, error) {
 	return p.call()
 }
 
-// call lee lo que se va a llamar y despues todos los parentesis que le sigan.
-// f(1)(2) se resuelve a llamada(llamada(f, 1), 2)
+// call lee lo que se va a llamar y despues todos los parentesis y puntos que
+// le sigan, en el orden en que vengan. f(1)(2) se resuelve a
+// llamada(llamada(f, 1), 2), y a.b(1).c a get(llamada(get(a, b), 1), c).
 func (p *Parser) call() (Expr, error) {
 	expr, err := p.primary()
 	if err != nil {
 		return nil, err
 	}
 
-	for p.match(LEFT_PAREN) {
-		expr, err = p.finishCall(expr)
-		if err != nil {
-			return nil, err
+	for {
+		switch {
+		case p.match(LEFT_PAREN):
+			expr, err = p.finishCall(expr)
+			if err != nil {
+				return nil, err
+			}
+
+		case p.match(DOT):
+			if !p.match(IDENTIFIER) {
+				return nil, p.errorf("se esperaba el nombre de una propiedad despues de `.`, llegó %v", p.peek())
+			}
+			expr = &GetExpr{Object: expr, Name: p.previous()}
+
+		default:
+			return expr, nil
 		}
 	}
-
-	return expr, nil
 }
 
 // finishCall lee los argumentos de una llamada, ya consumido el ( de apertura.

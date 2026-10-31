@@ -16,7 +16,7 @@ func (c *LoxClass) Arity() int {
 }
 
 func (c *LoxClass) Call(interpreter *Interpreter, arguments []any) (any, error) {
-	return &LoxInstance{class: c}, nil
+	return &LoxInstance{class: c, fields: map[string]any{}}, nil
 }
 
 func (c *LoxClass) String() string {
@@ -27,7 +27,19 @@ func (c *LoxClass) String() string {
 // clase crea una instancia distinta, y dos instancias solo son iguales si son
 // la misma. Se comparan los punteros, no lo que tienen adentro.
 type LoxInstance struct {
-	class *LoxClass
+	class  *LoxClass
+	fields map[string]any
+}
+
+func (i *LoxInstance) Get(name Token) (any, error) {
+	if value, ok := i.fields[name.Lexeme]; ok {
+		return value, nil
+	}
+	return nil, runtimeErrorf(name, "propiedad no definida: %s", name.Lexeme)
+}
+
+func (i *LoxInstance) Set(name Token, value any) {
+	i.fields[name.Lexeme] = value
 }
 
 func (i *LoxInstance) String() string {

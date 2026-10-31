@@ -38,8 +38,8 @@ const (
 // no se anotan. Con la pila vacía una variable queno esté se asume
 // global y se busca por nombre al ejecutar.
 type Resolver struct {
-	interpreter *Interpreter
-	scopes []map[string]bool
+	interpreter     *Interpreter
+	scopes          []map[string]bool
 	currentFunction functionType
 }
 
@@ -199,6 +199,17 @@ func (r *Resolver) resolveExpression(expr Expr) error {
 			}
 		}
 		return nil
+
+	// el nombre de la propiedad no se resuelve, porque las propiedades se
+	// buscan en la instancia al ejecutar y no en los scopes
+	case *GetExpr:
+		return r.resolveExpression(node.Object)
+
+	case *SetExpr:
+		if err := r.resolveExpression(node.Value); err != nil {
+			return err
+		}
+		return r.resolveExpression(node.Object)
 
 	case *UnaryExpr:
 		return r.resolveExpression(node.Right)

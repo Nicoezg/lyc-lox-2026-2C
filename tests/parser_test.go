@@ -50,6 +50,21 @@ func TestParserArbol(t *testing.T) {
 			source: "class Punto {}",
 			want:   "(class Punto)",
 		},
+		{
+			name:   "propiedades encadenadas",
+			source: "a.b.c;",
+			want:   "(get (get a b) c)",
+		},
+		{
+			name:   "solo la ultima propiedad se asigna",
+			source: "a.b.c = 1;",
+			want:   "(set (get a b) c <1>)",
+		},
+		{
+			name:   "propiedades y llamadas mezcladas",
+			source: "a.b(1).c;",
+			want:   "(get (call (get a b) <1>) c)",
+		},
 	}
 
 	for _, test := range tests {
@@ -75,6 +90,8 @@ func TestParserErrores(t *testing.T) {
 		{name: "parentesis sin cerrar", source: "(1 + 2;"},
 		{name: "clase sin nombre", source: "class {}"},
 		{name: "clase sin cuerpo", source: "class A;"},
+		{name: "punto sin nombre de propiedad", source: "a.;"},
+		{name: "asignar al resultado de una llamada", source: "a.b() = 1;"},
 	}
 
 	for _, test := range tests {

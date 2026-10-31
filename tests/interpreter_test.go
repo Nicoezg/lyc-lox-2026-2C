@@ -101,6 +101,9 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "cantidad de argumentos incorrecta", source: "fun f(a, b) {} f(1);"},
 		{name: "variable sin declarar", source: "print x;"},
 		{name: "pasarle argumentos a una clase sin init", source: "class A {} A(1);"},
+		{name: "leer una propiedad que no existe", source: "class A {} A().x;"},
+		{name: "leer una propiedad de algo que no es instancia", source: `"hola".x;`},
+		{name: "asignar una propiedad a algo que no es instancia", source: "var n = 1; n.x = 2;"},
 	}
 
 	for _, test := range tests {
@@ -156,6 +159,46 @@ func TestInterpreterClases(t *testing.T) {
 			name:   "clase declarada en un bloque",
 			source: "{ class A {} print A(); }",
 			want:   "<A instance>",
+		},
+		{
+			name:   "asignar y leer un campo",
+			source: "class A {} var a = A(); a.x = 1; print a.x;",
+			want:   "1",
+		},
+		{
+			name:   "asignar un campo devuelve el valor asignado",
+			source: "class A {} var a = A(); print a.x = 2;",
+			want:   "2",
+		},
+		{
+			name:   "cambiar el valor de un campo",
+			source: "class A {} var a = A(); a.x = 1; a.x = a.x + 1; print a.x;",
+			want:   "2",
+		},
+		{
+			name:   "un campo puede valer nil",
+			source: "class A {} var a = A(); a.x = nil; print a.x;",
+			want:   "nil",
+		},
+		{
+			name:   "cada instancia tiene sus propios campos",
+			source: "class A {} var a = A(); var b = A(); a.x = 1; b.x = 2; print a.x; print b.x;",
+			want:   "1\n2",
+		},
+		{
+			name:   "dos variables con la misma instancia ven los mismos campos",
+			source: "class A {} var a = A(); var b = a; b.x = 1; print a.x;",
+			want:   "1",
+		},
+		{
+			name:   "campos encadenados",
+			source: "class A {} var a = A(); a.b = A(); a.b.c = 3; print a.b.c;",
+			want:   "3",
+		},
+		{
+			name:   "un campo puede guardar una funcion y llamarse",
+			source: "class A {} fun f() { return 1; } var a = A(); a.f = f; print a.f();",
+			want:   "1",
 		},
 	}
 

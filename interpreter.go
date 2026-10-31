@@ -219,9 +219,45 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 
 	case *CallExpr:
 		return i.call(node)
+
+	case *GetExpr:
+		object, err := i.evaluate(node.Object)
+		if err != nil {
+			return nil, err
+		}
+		instance, ok := object.(*LoxInstance)
+		if !ok {
+			return nil, runtimeErrorf(node.Name, "solo las instancias tienen propiedades: %s", describe(object))
+		}
+		return instance.Get(node.Name)
+
+	case *SetExpr:
+		return i.set(node)
 	}
 
 	return nil, fmt.Errorf("nodo desconocido: %T", expr)
+}
+
+// set evalua primero el objeto y chequea que sea una instancia, y recien
+// despues evalua el valor. Asi "hola".x = f() falla antes de llamar a f.
+func (i *Interpreter) set(node *SetExpr) (any, error) {
+	object, err := i.evaluate(node.Object)
+	if err != nil {
+		return nil, err
+	}
+
+	instance, ok := object.(*LoxInstance)
+	if !ok {
+		return nil, runtimeErrorf(node.Name, "solo las instancias tienen campos: %s", describe(object))
+	}
+
+	value, err := i.evaluate(node.Value)
+	if err != nil {
+		return nil, err
+	}
+
+	instance.Set(node.Name, value)
+	return value, nil
 }
 
 func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
