@@ -151,6 +151,17 @@ func (e *GetExpr) String() string {
 	return fmt.Sprintf("(get %v %s)", e.Object, e.Name.Lexeme)
 }
 
+// ThisExpr es la instancia sobre la que se llamo el metodo actual.
+type ThisExpr struct {
+	Keyword Token
+}
+
+func (e *ThisExpr) expr() {}
+
+func (e *ThisExpr) String() string {
+	return "this"
+}
+
 // SetExpr le asigna un valor a una propiedad, como punto.x = 1. Igual que
 // AssignExpr, es una expresion y devuelve el valor asignado.
 type SetExpr struct {

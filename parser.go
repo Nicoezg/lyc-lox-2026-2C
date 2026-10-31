@@ -407,7 +407,7 @@ func (p *Parser) expectSemicolon(after string) error {
 //	call       → primary ( "(" arguments? ")" | "." IDENTIFIER )*
 //	arguments  → expression ( "," expression )*
 //	primary    → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
-//	           | IDENTIFIER
+//	           | IDENTIFIER | "this"
 func (p *Parser) expression() (Expr, error) {
 	return p.assignment()
 }
@@ -603,6 +603,9 @@ func (p *Parser) primary() (Expr, error) {
 	case p.match(NUMBER, STRING):
 		// el scanner ya dejo el valor resuelto en el token
 		return &LiteralExpr{Value: p.previous().Literal}, nil
+
+	case p.match(THIS):
+		return &ThisExpr{Keyword: p.previous()}, nil
 
 	case p.match(IDENTIFIER):
 		// aca no se chequea que la variable exista. Eso recien se sabe al

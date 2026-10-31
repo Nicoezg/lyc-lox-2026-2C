@@ -24,6 +24,15 @@ const (
 	inMethod
 )
 
+// classType dice si el resolver esta adentro de una clase, para saber si un
+// this es valido.
+type classType int
+
+const (
+	noClass classType = iota
+	inClass
+)
+
 // Resolver recorre el arbol una sola vez, antes de ejecutar, y decide para
 // cada uso de una variable local a que declaracion se refiere. No ejecuta
 // nada, no evalua expresiones, no entra dos veces a un while, no llama
@@ -42,6 +51,7 @@ type Resolver struct {
 	interpreter     *Interpreter
 	scopes          []map[string]bool
 	currentFunction functionType
+	currentClass    classType
 }
 
 func NewResolver(interpreter *Interpreter) *Resolver {
@@ -97,6 +107,14 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 			return err
 		}
 		r.define(node.Name)
+
+		enclosingClass := r.currentClass
+		r.currentClass = inClass
+		defer func() { r.currentClass = enclosingClass }()
+
+		r.beginScope()
+		defer r.endScope()
+		r.scopes[len(r.scopes)-1]["this"] = true
 
 		for _, method := range node.Methods {
 			if err := r.resolveFunction(method, inMethod); err != nil {
@@ -174,6 +192,13 @@ func (r *Resolver) resolveExpression(expr Expr) error {
 			}
 		}
 		r.resolveLocal(node, node.Name)
+		return nil
+
+	case *ThisExpr:
+		if r.currentClass == noClass {
+			return &ResolveError{Line: node.Keyword.Line, Msg: "this afuera de una clase"}
+		}
+		r.resolveLocal(node, node.Keyword)
 		return nil
 
 	case *AssignExpr:

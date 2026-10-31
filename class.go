@@ -42,7 +42,7 @@ func (i *LoxInstance) Get(name Token) (any, error) {
 		return value, nil
 	}
 	if method, ok := i.class.findMethod(name.Lexeme); ok {
-		return method, nil
+		return method.bind(i), nil
 	}
 	return nil, runtimeErrorf(name, "propiedad no definida: %s", name.Lexeme)
 }

@@ -199,6 +199,9 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 	case *VariableExpr:
 		return i.lookUpVariable(node.Name, node)
 
+	case *ThisExpr:
+		return i.lookUpVariable(node.Keyword, node)
+
 	case *AssignExpr:
 		value, err := i.evaluate(node.Value)
 		if err != nil {

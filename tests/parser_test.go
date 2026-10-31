@@ -70,6 +70,11 @@ func TestParserArbol(t *testing.T) {
 			source: "a.b(1).c;",
 			want:   "(get (call (get a b) <1>) c)",
 		},
+		{
+			name:   "asignar un campo de this",
+			source: "this.x = 1;",
+			want:   "(set this x <1>)",
+		},
 	}
 
 	for _, test := range tests {

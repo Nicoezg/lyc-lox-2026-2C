@@ -52,6 +52,15 @@ func (f *LoxFunction) Call(interpreter *Interpreter, arguments []any) (any, erro
 	return nil, nil
 }
 
+// bind devuelve una copia del metodo con un entorno nuevo entre el closure y
+// la llamada, donde this vale instance. Asi el metodo queda atado a la
+// instancia desde la que se lo saco, aunque se guarde y se llame despues.
+func (f *LoxFunction) bind(instance *LoxInstance) *LoxFunction {
+	environment := NewEnvironment(f.closure)
+	environment.Define("this", instance)
+	return &LoxFunction{declaration: f.declaration, closure: environment}
+}
+
 func (f *LoxFunction) String() string {
 	return fmt.Sprintf("<fn %s>", f.declaration.Name.Lexeme)
 }

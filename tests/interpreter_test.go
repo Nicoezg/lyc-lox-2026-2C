@@ -242,6 +242,65 @@ func TestInterpreterClases(t *testing.T) {
 			source: "class Nodo { nuevo() { return Nodo(); } } print Nodo().nuevo();",
 			want:   "<Nodo instance>",
 		},
+		{
+			name:   "this lee los campos de la instancia",
+			source: "class A { getX() { return this.x; } } var a = A(); a.x = 3; print a.getX();",
+			want:   "3",
+		},
+		{
+			name: "this modifica los campos de la instancia",
+			source: `
+				class Contador { sumar() { this.n = this.n + 1; } }
+				var c = Contador();
+				c.n = 0;
+				c.sumar();
+				c.sumar();
+				print c.n;`,
+			want: "2",
+		},
+		{
+			name:   "this es la instancia desde la que se llamo",
+			source: "class A { yo() { return this; } } var a = A(); print a.yo() == a;",
+			want:   "true",
+		},
+		{
+			name:   "imprimir this",
+			source: "class A { m() { print this; } } A().m();",
+			want:   "<A instance>",
+		},
+		{
+			name: "cada instancia tiene su propio this",
+			source: `
+				class A { nombre() { return this.n; } }
+				var a = A(); a.n = "a";
+				var b = A(); b.n = "b";
+				print a.nombre();
+				print b.nombre();`,
+			want: "a\nb",
+		},
+		{
+			name:   "un metodo llama a otro con this",
+			source: `class A { a() { return this.b(); } b() { return "b"; } } print A().a();`,
+			want:   "b",
+		},
+		{
+			name: "un metodo guardado sigue atado a su instancia",
+			source: `
+				class A { nombre() { return this.n; } }
+				var a = A(); a.n = "a";
+				var b = A(); b.n = "b";
+				b.m = a.nombre;
+				print b.m();`,
+			want: "a",
+		},
+		{
+			name: "una funcion adentro de un metodo ve this",
+			source: `
+				class A { f() { fun g() { return this.x; } return g; } }
+				var a = A(); a.x = 7;
+				print a.f()();`,
+			want: "7",
+		},
 	}
 
 	for _, test := range tests {
