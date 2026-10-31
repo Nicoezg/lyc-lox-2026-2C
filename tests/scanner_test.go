@@ -33,6 +33,17 @@ func TestScannerTokens(t *testing.T) {
 			source: "1 // esto no es un token\n/ 2",
 			want:   "NUMBER<1> SLASH NUMBER<2> EOF",
 		},
+		{
+			name:   "clases, this y el punto",
+			source: "class Punto { f() { this.x; } }",
+			want: "CLASS IDENTIFIER<Punto> LEFT_BRACE IDENTIFIER<f> LEFT_PAREN RIGHT_PAREN " +
+				"LEFT_BRACE THIS DOT IDENTIFIER<x> SEMICOLON RIGHT_BRACE RIGHT_BRACE EOF",
+		},
+		{
+			name:   "el punto de un decimal no es un DOT",
+			source: "1.5 a.b",
+			want:   "NUMBER<1.5> IDENTIFIER<a> DOT IDENTIFIER<b> EOF",
+		},
 	}
 
 	for _, test := range tests {

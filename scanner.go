@@ -77,6 +77,8 @@ func (s *Scanner) scanToken() error {
 		s.addToken(RIGHT_BRACE, nil)
 	case ',':
 		s.addToken(COMMA, nil)
+	case '.':
+		s.addToken(DOT, nil)
 	case '+':
 		s.addToken(PLUS, nil)
 	case '-':
