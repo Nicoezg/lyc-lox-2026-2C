@@ -8,7 +8,13 @@ import "fmt"
 // Cumple Callable porque una clase se llama para crear instancias. Punto()
 // devuelve una instancia nueva de Punto.
 type LoxClass struct {
-	name string
+	name    string
+	methods map[string]*LoxFunction
+}
+
+func (c *LoxClass) findMethod(name string) (*LoxFunction, bool) {
+	method, ok := c.methods[name]
+	return method, ok
 }
 
 func (c *LoxClass) Arity() int {
@@ -34,6 +40,9 @@ type LoxInstance struct {
 func (i *LoxInstance) Get(name Token) (any, error) {
 	if value, ok := i.fields[name.Lexeme]; ok {
 		return value, nil
+	}
+	if method, ok := i.class.findMethod(name.Lexeme); ok {
+		return method, nil
 	}
 	return nil, runtimeErrorf(name, "propiedad no definida: %s", name.Lexeme)
 }

@@ -51,6 +51,11 @@ func TestParserArbol(t *testing.T) {
 			want:   "(class Punto)",
 		},
 		{
+			name:   "clase con metodos",
+			source: "class A { m(a) { return a; } n() {} }",
+			want:   "(class A (fun m (a) (block (return a))) (fun n () (block)))",
+		},
+		{
 			name:   "propiedades encadenadas",
 			source: "a.b.c;",
 			want:   "(get (get a b) c)",
@@ -92,6 +97,9 @@ func TestParserErrores(t *testing.T) {
 		{name: "clase sin cuerpo", source: "class A;"},
 		{name: "punto sin nombre de propiedad", source: "a.;"},
 		{name: "asignar al resultado de una llamada", source: "a.b() = 1;"},
+		{name: "metodo declarado con fun", source: "class A { fun m() {} }"},
+		{name: "campo declarado en la clase", source: "class A { var x = 1; }"},
+		{name: "clase sin cerrar", source: "class A { m() {}"},
 	}
 
 	for _, test := range tests {

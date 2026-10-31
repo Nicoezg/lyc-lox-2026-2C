@@ -117,15 +117,22 @@ func (s *FunctionStmt) String() string {
 	return fmt.Sprintf("(fun %s (%s) %v)", s.Name.Lexeme, strings.Join(params, " "), body)
 }
 
-// ClassStmt declara una clase, como class Punto {}
+// ClassStmt declara una clase, como class Punto { mover(x) { ... } }
 type ClassStmt struct {
-	Name Token
+	Name    Token
+	Methods []*FunctionStmt
 }
 
 func (s *ClassStmt) stmt() {}
 
 func (s *ClassStmt) String() string {
-	return fmt.Sprintf("(class %s)", s.Name.Lexeme)
+	var b strings.Builder
+	fmt.Fprintf(&b, "(class %s", s.Name.Lexeme)
+	for _, method := range s.Methods {
+		fmt.Fprintf(&b, " %v", method)
+	}
+	b.WriteString(")")
+	return b.String()
 }
 
 // ReturnStmt corta la funcion y devuelve Value. Value es nil en un return

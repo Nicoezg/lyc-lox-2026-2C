@@ -15,6 +15,7 @@ func TestResolverErrores(t *testing.T) {
 		{name: "return afuera de una funcion", source: "return 1;"},
 		{name: "redeclarar una clase en el mismo scope local", source: "{ class A {} class A {} }"},
 		{name: "leer una local en su propia inicializacion a traves de una propiedad", source: "var a = 1; { var a = a.x; }"},
+		{name: "parametro repetido en un metodo", source: "class A { m(a, a) {} }"},
 	}
 
 	for _, test := range tests {
@@ -39,6 +40,7 @@ func TestResolverValidos(t *testing.T) {
 		{name: "redeclarar una global", source: "var a = 1; var a = 2;"},
 		{name: "la misma variable en scopes distintos", source: "{ var a = 1; } { var a = 2; }"},
 		{name: "return adentro de una funcion", source: "fun f() { return 1; }"},
+		{name: "return adentro de un metodo", source: "class A { m() { return 1; } }"},
 	}
 
 	for _, test := range tests {

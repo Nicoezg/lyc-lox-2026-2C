@@ -46,7 +46,11 @@ func (p *Parser) declaration() (Stmt, error) {
 		return p.classDeclaration()
 	}
 	if p.match(FUN) {
-		return p.function()
+		function, err := p.function("la función")
+		if err != nil {
+			return nil, err
+		}
+		return function, nil
 	}
 	if p.match(VAR) {
 		return p.varDeclaration()
@@ -54,7 +58,7 @@ func (p *Parser) declaration() (Stmt, error) {
 	return p.statement()
 }
 
-// classDeclaration → "class" IDENTIFIER "{" "}"
+// classDeclaration → "class" IDENTIFIER "{" function* "}"
 func (p *Parser) classDeclaration() (Stmt, error) {
 	if !p.match(IDENTIFIER) {
 		return nil, p.errorf("se esperaba el nombre de la clase, llegó %v", p.peek())
@@ -64,23 +68,37 @@ func (p *Parser) classDeclaration() (Stmt, error) {
 	if !p.match(LEFT_BRACE) {
 		return nil, p.errorf("se esperaba `{` antes del cuerpo de la clase, llegó %v", p.peek())
 	}
+
+	var methods []*FunctionStmt
+	for p.peek().Type != RIGHT_BRACE && !p.isAtEnd() {
+		method, err := p.function("el método")
+		if err != nil {
+			return nil, err
+		}
+		methods = append(methods, method)
+	}
+
 	if !p.match(RIGHT_BRACE) {
 		return nil, p.errorf("se esperaba `}` para cerrar la clase, llegó %v", p.peek())
 	}
 
-	return &ClassStmt{Name: name}, nil
+	return &ClassStmt{Name: name, Methods: methods}, nil
 }
 
 // Es una declaracion y no un statement, igual que var. Una función no puede
 // declararse como rama de un if sin llaves.
-func (p *Parser) function() (Stmt, error) {
+//
+// La usan tanto las funciones como los metodos, que se escriben igual pero
+// sin el fun adelante. kind es lo que se esta leyendo ("la función" o "el
+// método"), y solo sirve para que los errores digan cual de los dos fallo.
+func (p *Parser) function(kind string) (*FunctionStmt, error) {
 	if !p.match(IDENTIFIER) {
-		return nil, p.errorf("se esperaba el nombre de la función, llegó %v", p.peek())
+		return nil, p.errorf("se esperaba el nombre de %s, llegó %v", kind, p.peek())
 	}
 	name := p.previous()
 
 	if !p.match(LEFT_PAREN) {
-		return nil, p.errorf("se esperaba `(` despues del nombre de la función, llegó %v", p.peek())
+		return nil, p.errorf("se esperaba `(` despues del nombre de %s, llegó %v", kind, p.peek())
 	}
 
 	var params []Token
@@ -103,7 +121,7 @@ func (p *Parser) function() (Stmt, error) {
 
 	// el cuerpo es obligatoriamente un bloque.
 	if !p.match(LEFT_BRACE) {
-		return nil, p.errorf("se esperaba `{` antes del cuerpo de la función, llegó %v", p.peek())
+		return nil, p.errorf("se esperaba `{` antes del cuerpo de %s, llegó %v", kind, p.peek())
 	}
 	body, err := p.block()
 	if err != nil {

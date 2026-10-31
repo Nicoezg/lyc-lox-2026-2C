@@ -104,6 +104,8 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "leer una propiedad que no existe", source: "class A {} A().x;"},
 		{name: "leer una propiedad de algo que no es instancia", source: `"hola".x;`},
 		{name: "asignar una propiedad a algo que no es instancia", source: "var n = 1; n.x = 2;"},
+		{name: "llamar un metodo que no existe", source: "class A {} A().m();"},
+		{name: "cantidad de argumentos incorrecta en un metodo", source: "class A { m(a) {} } A().m();"},
 	}
 
 	for _, test := range tests {
@@ -199,6 +201,46 @@ func TestInterpreterClases(t *testing.T) {
 			name:   "un campo puede guardar una funcion y llamarse",
 			source: "class A {} fun f() { return 1; } var a = A(); a.f = f; print a.f();",
 			want:   "1",
+		},
+		{
+			name:   "llamar un metodo",
+			source: `class A { saludar() { print "hola"; } } A().saludar();`,
+			want:   "hola",
+		},
+		{
+			name:   "metodo con parametros y return",
+			source: "class Calculadora { sumar(a, b) { return a + b; } } print Calculadora().sumar(1, 2);",
+			want:   "3",
+		},
+		{
+			name:   "imprimir un metodo",
+			source: "class A { m() {} } print A().m;",
+			want:   "<fn m>",
+		},
+		{
+			name:   "un metodo se puede guardar y llamar despues",
+			source: `class A { m() { return "m"; } } var m = A().m; print m();`,
+			want:   "m",
+		},
+		{
+			name:   "todas las instancias comparten los metodos",
+			source: "class A { m() { return 1; } } var a = A(); var b = A(); print a.m() + b.m();",
+			want:   "2",
+		},
+		{
+			name:   "un campo tapa a un metodo con el mismo nombre",
+			source: `class A { m() { return "metodo"; } } var a = A(); a.m = "campo"; print a.m;`,
+			want:   "campo",
+		},
+		{
+			name:   "un metodo ve las variables de donde se declaro la clase",
+			source: `var saludo = "hola"; class A { m() { return saludo; } } print A().m();`,
+			want:   "hola",
+		},
+		{
+			name:   "un metodo puede crear instancias de su propia clase",
+			source: "class Nodo { nuevo() { return Nodo(); } } print Nodo().nuevo();",
+			want:   "<Nodo instance>",
 		},
 	}
 

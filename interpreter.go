@@ -26,7 +26,7 @@ func (e *RuntimeError) Error() string {
 type Interpreter struct {
 	globals     *Environment
 	environment *Environment
-	locals map[Expr]int
+	locals      map[Expr]int
 }
 
 func NewInterpreter() *Interpreter {
@@ -148,7 +148,11 @@ func (i *Interpreter) execute(statement Stmt) error {
 		return nil
 
 	case *ClassStmt:
-		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme})
+		methods := map[string]*LoxFunction{}
+		for _, method := range node.Methods {
+			methods[method.Name.Lexeme] = &LoxFunction{declaration: method, closure: i.environment}
+		}
+		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme, methods: methods})
 		return nil
 
 	case *ReturnStmt:
@@ -403,7 +407,7 @@ func (i *Interpreter) binary(node *BinaryExpr) (any, error) {
 		if r == 0 {
 			return nil, runtimeErrorf(operator, "módulo por cero")
 		}
-		// el libro no dice nada del operador '%'. 
+		// el libro no dice nada del operador '%'.
 		// Por eso, decidimos que el resto lleva el signo del dividendo, como en Go: -7 % 3 da -1
 		return math.Mod(l, r), nil
 

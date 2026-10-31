@@ -21,6 +21,7 @@ type functionType int
 const (
 	noFunction functionType = iota
 	inFunction
+	inMethod
 )
 
 // Resolver recorre el arbol una sola vez, antes de ejecutar, y decide para
@@ -88,7 +89,7 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 			return err
 		}
 		r.define(node.Name)
-		return r.resolveFunction(node)
+		return r.resolveFunction(node, inFunction)
 
 	case *ClassStmt:
 		// una clase es una variable mas, con la clase como valor
@@ -96,6 +97,12 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 			return err
 		}
 		r.define(node.Name)
+
+		for _, method := range node.Methods {
+			if err := r.resolveFunction(method, inMethod); err != nil {
+				return err
+			}
+		}
 		return nil
 
 	case *ExpressionStmt:
@@ -137,10 +144,10 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 }
 
 // abre un scope para los parametros y resuelve el cuerpo
-// adentro de ese mismo scope.
-func (r *Resolver) resolveFunction(function *FunctionStmt) error {
+// adentro de ese mismo scope. kind dice si es una funcion o un metodo.
+func (r *Resolver) resolveFunction(function *FunctionStmt, kind functionType) error {
 	enclosing := r.currentFunction
-	r.currentFunction = inFunction
+	r.currentFunction = kind
 	defer func() { r.currentFunction = enclosing }()
 
 	r.beginScope()
