@@ -40,6 +40,12 @@ func TestScannerTokens(t *testing.T) {
 				"LEFT_BRACE THIS DOT IDENTIFIER<x> SEMICOLON RIGHT_BRACE RIGHT_BRACE EOF",
 		},
 		{
+			name:   "herencia y super",
+			source: "class B < A { f() { super.f(); } }",
+			want: "CLASS IDENTIFIER<B> LESS IDENTIFIER<A> LEFT_BRACE IDENTIFIER<f> LEFT_PAREN RIGHT_PAREN " +
+				"LEFT_BRACE SUPER DOT IDENTIFIER<f> LEFT_PAREN RIGHT_PAREN SEMICOLON RIGHT_BRACE RIGHT_BRACE EOF",
+		},
+		{
 			name:   "el punto de un decimal no es un DOT",
 			source: "1.5 a.b",
 			want:   "NUMBER<1.5> IDENTIFIER<a> DOT IDENTIFIER<b> EOF",

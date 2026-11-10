@@ -148,15 +148,35 @@ func (i *Interpreter) execute(statement Stmt) error {
 		return nil
 
 	case *ClassStmt:
+		var superclass *LoxClass
+		if node.Superclass != nil {
+			value, err := i.evaluate(node.Superclass)
+			if err != nil {
+				return err
+			}
+			class, ok := value.(*LoxClass)
+			if !ok {
+				return runtimeErrorf(node.Superclass.Name, "la superclase tiene que ser una clase: %s", node.Superclass.Name.Lexeme)
+			}
+			superclass = class
+		}
+
+		// los metodos se quedan con un entorno donde super es la superclase
+		closure := i.environment
+		if superclass != nil {
+			closure = NewEnvironment(i.environment)
+			closure.Define("super", superclass)
+		}
+
 		methods := map[string]*LoxFunction{}
 		for _, method := range node.Methods {
 			methods[method.Name.Lexeme] = &LoxFunction{
 				declaration:   method,
-				closure:       i.environment,
+				closure:       closure,
 				isInitializer: method.Name.Lexeme == "init",
 			}
 		}
-		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme, methods: methods})
+		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme, superclass: superclass, methods: methods})
 		return nil
 
 	case *ReturnStmt:
@@ -205,6 +225,18 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 
 	case *ThisExpr:
 		return i.lookUpVariable(node.Keyword, node)
+
+	case *SuperExpr:
+		// super esta a la distancia que anoto el resolver, y this justo un
+		// entorno mas abajo.
+		distance := i.locals[node]
+		superclass := i.environment.GetAt(distance, "super").(*LoxClass)
+		instance := i.environment.GetAt(distance-1, "this").(*LoxInstance)
+		method, ok := superclass.findMethod(node.Method.Lexeme)
+		if !ok {
+			return nil, runtimeErrorf(node.Method, "propiedad no definida: %s", node.Method.Lexeme)
+		}
+		return method.bind(instance), nil
 
 	case *AssignExpr:
 		value, err := i.evaluate(node.Value)

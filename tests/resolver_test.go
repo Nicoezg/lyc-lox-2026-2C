@@ -19,6 +19,9 @@ func TestResolverErrores(t *testing.T) {
 		{name: "this afuera de una clase", source: "print this;"},
 		{name: "this en una funcion afuera de una clase", source: "fun f() { return this; }"},
 		{name: "init devuelve un valor", source: "class A { init() { return 1; } }"},
+		{name: "una clase hereda de si misma", source: "class A < A {}"},
+		{name: "super afuera de una clase", source: "super.m();"},
+		{name: "super en una clase sin superclase", source: "class A { m() { super.m(); } }"},
 	}
 
 	for _, test := range tests {
@@ -48,6 +51,7 @@ func TestResolverValidos(t *testing.T) {
 		{name: "return vacio en init", source: "class A { init() { return; } }"},
 		{name: "una funcion adentro de init puede devolver un valor", source: "class A { init() { fun f() { return 1; } } }"},
 		{name: "una funcion llamada init afuera de una clase puede devolver un valor", source: "fun init() { return 1; }"},
+		{name: "super en una subclase", source: "class A { m() {} } class B < A { m() { super.m(); } }"},
 	}
 
 	for _, test := range tests {

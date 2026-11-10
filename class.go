@@ -7,14 +7,23 @@ import "fmt"
 //
 // Cumple Callable porque una clase se llama para crear instancias. Punto()
 // devuelve una instancia nueva de Punto.
+//
+// superclass es la clase de la que hereda, o nil. Un metodo que la clase no
+// tiene se busca en la superclase, y asi para arriba.
 type LoxClass struct {
-	name    string
-	methods map[string]*LoxFunction
+	name       string
+	superclass *LoxClass
+	methods    map[string]*LoxFunction
 }
 
 func (c *LoxClass) findMethod(name string) (*LoxFunction, bool) {
-	method, ok := c.methods[name]
-	return method, ok
+	if method, ok := c.methods[name]; ok {
+		return method, true
+	}
+	if c.superclass != nil {
+		return c.superclass.findMethod(name)
+	}
+	return nil, false
 }
 
 func (c *LoxClass) Arity() int {

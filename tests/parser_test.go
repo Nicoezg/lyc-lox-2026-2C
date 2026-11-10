@@ -75,6 +75,11 @@ func TestParserArbol(t *testing.T) {
 			source: "this.x = 1;",
 			want:   "(set this x <1>)",
 		},
+		{
+			name:   "clase que hereda y llama a super",
+			source: "class B < A { m() { return super.m(); } }",
+			want:   "(class B < A (fun m () (block (return (call (super m))))))",
+		},
 	}
 
 	for _, test := range tests {

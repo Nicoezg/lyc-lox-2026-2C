@@ -109,6 +109,9 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "faltan argumentos para init", source: "class A { init(x) {} } A();"},
 		{name: "sobran argumentos para init", source: "class A { init() {} } A(1);"},
 		{name: "un error adentro de init corta la creacion", source: "class A { init() { 1 / 0; } } A();"},
+		{name: "heredar de algo que no es una clase", source: "var A = 1; class B < A {}"},
+		{name: "heredar de una clase sin declarar", source: "class B < A {}"},
+		{name: "super con un metodo que no existe", source: "class A {} class B < A { m() { super.m(); } } B().m();"},
 	}
 
 	for _, test := range tests {
@@ -340,6 +343,74 @@ func TestInterpreterClases(t *testing.T) {
 				print a.x;
 				print a.init() == a;`,
 			want: "1\ntrue",
+		},
+		{
+			name:   "una subclase hereda los metodos",
+			source: `class A { hola() { return "A"; } } class B < A {} print B().hola();`,
+			want:   "A",
+		},
+		{
+			name:   "se hereda a traves de varias clases",
+			source: `class A { hola() { return "A"; } } class B < A {} class C < B {} print C().hola();`,
+			want:   "A",
+		},
+		{
+			name:   "un metodo de la subclase tapa al de la superclase",
+			source: `class A { m() { return "A"; } } class B < A { m() { return "B"; } } print B().m();`,
+			want:   "B",
+		},
+		{
+			name: "super llama al metodo de la superclase",
+			source: `
+				class A { m() { return "A"; } }
+				class B < A { m() { return super.m() + "B"; } }
+				print B().m();`,
+			want: "AB",
+		},
+		{
+			name: "this en un metodo heredado es la instancia de la subclase",
+			source: `
+				class A { nombre() { return this.n; } }
+				class B < A { init() { this.n = "b"; } }
+				print B().nombre();`,
+			want: "b",
+		},
+		{
+			name: "init se hereda con su aridad",
+			source: `
+				class A { init(x) { this.x = x; } }
+				class B < A {}
+				print B(3).x;`,
+			want: "3",
+		},
+		{
+			name: "super.init inicializa la parte de la superclase",
+			source: `
+				class A { init(x) { this.x = x; } }
+				class B < A { init(x, y) { super.init(x); this.y = y; } }
+				var b = B(1, 2);
+				print b.x + b.y;`,
+			want: "3",
+		},
+		{
+			name: "super depende de la clase donde se escribio el metodo",
+			source: `
+				class A { m() { return "A"; } }
+				class B < A { m() { return "B"; } probar() { return super.m(); } }
+				class C < B {}
+				print C().probar();`,
+			want: "A",
+		},
+		{
+			name: "un metodo sacado con super queda atado a la instancia",
+			source: `
+				class A { m() { return this.x; } }
+				class B < A { sacar() { return super.m; } }
+				var b = B();
+				b.x = 7;
+				var f = b.sacar();
+				print f();`,
+			want: "7",
 		},
 	}
 

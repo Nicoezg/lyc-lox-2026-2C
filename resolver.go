@@ -26,12 +26,13 @@ const (
 )
 
 // classType dice si el resolver esta adentro de una clase, para saber si un
-// this es valido.
+// this es valido, y si esa clase hereda de otra, para saber si un super lo es.
 type classType int
 
 const (
 	noClass classType = iota
 	inClass
+	inSubclass
 )
 
 // Resolver recorre el arbol una sola vez, antes de ejecutar, y decide para
@@ -112,6 +113,21 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 		enclosingClass := r.currentClass
 		r.currentClass = inClass
 		defer func() { r.currentClass = enclosingClass }()
+
+		if node.Superclass != nil {
+			if node.Superclass.Name.Lexeme == node.Name.Lexeme {
+				return &ResolveError{Line: node.Superclass.Name.Line, Msg: "una clase no puede heredar de si misma"}
+			}
+			r.currentClass = inSubclass
+			if err := r.resolveExpression(node.Superclass); err != nil {
+				return err
+			}
+
+			// super vive en un scope propio, padre del de this
+			r.beginScope()
+			defer r.endScope()
+			r.scopes[len(r.scopes)-1]["super"] = true
+		}
 
 		r.beginScope()
 		defer r.endScope()
@@ -205,6 +221,16 @@ func (r *Resolver) resolveExpression(expr Expr) error {
 	case *ThisExpr:
 		if r.currentClass == noClass {
 			return &ResolveError{Line: node.Keyword.Line, Msg: "this afuera de una clase"}
+		}
+		r.resolveLocal(node, node.Keyword)
+		return nil
+
+	case *SuperExpr:
+		switch r.currentClass {
+		case noClass:
+			return &ResolveError{Line: node.Keyword.Line, Msg: "super afuera de una clase"}
+		case inClass:
+			return &ResolveError{Line: node.Keyword.Line, Msg: "super en una clase que no hereda de ninguna"}
 		}
 		r.resolveLocal(node, node.Keyword)
 		return nil

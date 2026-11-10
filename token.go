@@ -50,6 +50,7 @@ const (
 	OR
 	PRINT
 	RETURN
+	SUPER
 	THIS
 	TRUE
 	VAR
@@ -94,6 +95,7 @@ var tokenNames = [...]string{
 	OR:            "OR",
 	PRINT:         "PRINT",
 	RETURN:        "RETURN",
+	SUPER:         "SUPER",
 	THIS:          "THIS",
 	TRUE:          "TRUE",
 	VAR:           "VAR",
@@ -142,6 +144,7 @@ var keywords = map[string]TokenType{
 	"or":     OR,
 	"print":  PRINT,
 	"return": RETURN,
+	"super":  SUPER,
 	"this":   THIS,
 	"true":   TRUE,
 	"var":    VAR,

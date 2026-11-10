@@ -58,12 +58,20 @@ func (p *Parser) declaration() (Stmt, error) {
 	return p.statement()
 }
 
-// classDeclaration → "class" IDENTIFIER "{" function* "}"
+// classDeclaration → "class" IDENTIFIER ( "<" IDENTIFIER )? "{" function* "}"
 func (p *Parser) classDeclaration() (Stmt, error) {
 	if !p.match(IDENTIFIER) {
 		return nil, p.errorf("se esperaba el nombre de la clase, llegó %v", p.peek())
 	}
 	name := p.previous()
+
+	var superclass *VariableExpr
+	if p.match(LESS) {
+		if !p.match(IDENTIFIER) {
+			return nil, p.errorf("se esperaba el nombre de la superclase, llegó %v", p.peek())
+		}
+		superclass = &VariableExpr{Name: p.previous()}
+	}
 
 	if !p.match(LEFT_BRACE) {
 		return nil, p.errorf("se esperaba `{` antes del cuerpo de la clase, llegó %v", p.peek())
@@ -82,7 +90,7 @@ func (p *Parser) classDeclaration() (Stmt, error) {
 		return nil, p.errorf("se esperaba `}` para cerrar la clase, llegó %v", p.peek())
 	}
 
-	return &ClassStmt{Name: name, Methods: methods}, nil
+	return &ClassStmt{Name: name, Superclass: superclass, Methods: methods}, nil
 }
 
 // Es una declaracion y no un statement, igual que var. Una función no puede
@@ -407,7 +415,7 @@ func (p *Parser) expectSemicolon(after string) error {
 //	call       → primary ( "(" arguments? ")" | "." IDENTIFIER )*
 //	arguments  → expression ( "," expression )*
 //	primary    → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
-//	           | IDENTIFIER | "this"
+//	           | IDENTIFIER | "this" | "super" "." IDENTIFIER
 func (p *Parser) expression() (Expr, error) {
 	return p.assignment()
 }
@@ -606,6 +614,16 @@ func (p *Parser) primary() (Expr, error) {
 
 	case p.match(THIS):
 		return &ThisExpr{Keyword: p.previous()}, nil
+
+	case p.match(SUPER):
+		keyword := p.previous()
+		if !p.match(DOT) {
+			return nil, p.errorf("se esperaba `.` despues de super, llegó %v", p.peek())
+		}
+		if !p.match(IDENTIFIER) {
+			return nil, p.errorf("se esperaba el nombre de un método de la superclase, llegó %v", p.peek())
+		}
+		return &SuperExpr{Keyword: keyword, Method: p.previous()}, nil
 
 	case p.match(IDENTIFIER):
 		// aca no se chequea que la variable exista. Eso recien se sabe al

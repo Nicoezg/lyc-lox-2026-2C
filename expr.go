@@ -162,6 +162,18 @@ func (e *ThisExpr) String() string {
 	return "this"
 }
 
+// SuperExpr es un metodo de la superclase, como super.mover.
+type SuperExpr struct {
+	Keyword Token
+	Method  Token
+}
+
+func (e *SuperExpr) expr() {}
+
+func (e *SuperExpr) String() string {
+	return fmt.Sprintf("(super %s)", e.Method.Lexeme)
+}
+
 // SetExpr le asigna un valor a una propiedad, como punto.x = 1. Igual que
 // AssignExpr, es una expresion y devuelve el valor asignado.
 type SetExpr struct {

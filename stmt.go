@@ -118,9 +118,12 @@ func (s *FunctionStmt) String() string {
 }
 
 // ClassStmt declara una clase, como class Punto { mover(x) { ... } }
+// Superclass es la clase de la que hereda, en class B < A, o nil si no
+// hereda de ninguna.
 type ClassStmt struct {
-	Name    Token
-	Methods []*FunctionStmt
+	Name       Token
+	Superclass *VariableExpr
+	Methods    []*FunctionStmt
 }
 
 func (s *ClassStmt) stmt() {}
@@ -128,6 +131,9 @@ func (s *ClassStmt) stmt() {}
 func (s *ClassStmt) String() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "(class %s", s.Name.Lexeme)
+	if s.Superclass != nil {
+		fmt.Fprintf(&b, " < %v", s.Superclass)
+	}
 	for _, method := range s.Methods {
 		fmt.Fprintf(&b, " %v", method)
 	}
