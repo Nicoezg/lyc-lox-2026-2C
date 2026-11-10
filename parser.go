@@ -180,6 +180,10 @@ func (p *Parser) statement() (Stmt, error) {
 		return p.returnStatement()
 	}
 
+	if p.match(DEFER) {
+		return p.deferStatement()
+	}
+
 	if p.match(LEFT_BRACE) {
 		statements, err := p.block()
 		if err != nil {
@@ -263,6 +267,28 @@ func (p *Parser) returnStatement() (Stmt, error) {
 		return nil, err
 	}
 	return &ReturnStmt{Keyword: keyword, Value: value}, nil
+}
+
+// deferStatement → "defer" call ";"
+//
+// Como en Go, lo que sigue al defer tiene que ser una llamada. Se parsea una
+// expresion cualquiera y despues se revisa que haya quedado una.
+func (p *Parser) deferStatement() (Stmt, error) {
+	keyword := p.previous()
+
+	expr, err := p.expression()
+	if err != nil {
+		return nil, err
+	}
+	call, ok := expr.(*CallExpr)
+	if !ok {
+		return nil, &ParseError{Line: keyword.Line, Msg: "defer tiene que ir seguido de una llamada"}
+	}
+
+	if err := p.expectSemicolon("la llamada diferida"); err != nil {
+		return nil, err
+	}
+	return &DeferStmt{Keyword: keyword, Call: call}, nil
 }
 
 // Como en el if, el cuerpo es un statement, para repetir varias instrucciones

@@ -180,6 +180,12 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 			return r.resolveExpression(node.Value)
 		}
 		return nil
+
+	case *DeferStmt:
+		if r.currentFunction == noFunction {
+			return &ResolveError{Line: node.Keyword.Line, Msg: "defer afuera de una función"}
+		}
+		return r.resolveExpression(node.Call)
 	}
 
 	return fmt.Errorf("instrucción desconocida: %T", statement)

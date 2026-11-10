@@ -23,10 +23,15 @@ func (e *RuntimeError) Error() string {
 // locals guarda, para cada uso de una variable local, a cuantos entornos
 // de distancia esta su declaracion. Lo llena el resolver antes de
 // ejecutar.
+//
+// deferred son las llamadas que dejo defer en la funcion que se esta
+// ejecutando. Cada llamada que se hace de una funcion arranca con la
+// lista vacia y la devuelve como estaba al terminar.
 type Interpreter struct {
 	globals     *Environment
 	environment *Environment
 	locals      map[Expr]int
+	deferred    []func() error
 }
 
 func NewInterpreter() *Interpreter {
@@ -179,6 +184,17 @@ func (i *Interpreter) execute(statement Stmt) error {
 		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme, superclass: superclass, methods: methods})
 		return nil
 
+	case *DeferStmt:
+		callee, arguments, err := i.evaluateCall(node.Call)
+		if err != nil {
+			return err
+		}
+		i.deferred = append(i.deferred, func() error {
+			_, err := i.invoke(node.Call.Paren, callee, arguments)
+			return err
+		})
+		return nil
+
 	case *ReturnStmt:
 		var value any
 		if node.Value != nil {
@@ -192,6 +208,17 @@ func (i *Interpreter) execute(statement Stmt) error {
 	}
 
 	return fmt.Errorf("instrucción desconocida: %T", statement)
+}
+
+// runDeferred corre las llamadas que dejo defer, de la ultima a la primera, y
+// devuelve con que termina la funcion. nil, un return o un error.
+func (i *Interpreter) runDeferred(err error) error {
+	for index := len(i.deferred) - 1; index >= 0; index-- {
+		if deferredErr := i.deferred[index](); deferredErr != nil {
+			err = deferredErr
+		}
+	}
+	return err
 }
 
 // executeBlock corre las instrucciones dentro de environment y despues vuelve
@@ -328,27 +355,40 @@ func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
 // derecha, y recien ahi chequea que se pueda llamar y que la cantidad de
 // argumentos coincida.
 func (i *Interpreter) call(node *CallExpr) (any, error) {
-	callee, err := i.evaluate(node.Callee)
+	callee, arguments, err := i.evaluateCall(node)
 	if err != nil {
 		return nil, err
+	}
+	return i.invoke(node.Paren, callee, arguments)
+}
+
+// evaluateCall evalua lo que se llama y los argumentos, sin llamar.
+func (i *Interpreter) evaluateCall(node *CallExpr) (any, []any, error) {
+	callee, err := i.evaluate(node.Callee)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	arguments := make([]any, 0, len(node.Arguments))
 	for _, argument := range node.Arguments {
 		value, err := i.evaluate(argument)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		arguments = append(arguments, value)
 	}
+	return callee, arguments, nil
+}
 
+// invoke chequea que callee se pueda llamar con esos argumentos y lo llama.
+func (i *Interpreter) invoke(paren Token, callee any, arguments []any) (any, error) {
 	function, ok := callee.(Callable)
 	if !ok {
-		return nil, runtimeErrorf(node.Paren, "solo se pueden llamar funciones y clases: %s", describe(callee))
+		return nil, runtimeErrorf(paren, "solo se pueden llamar funciones y clases: %s", describe(callee))
 	}
 
 	if len(arguments) != function.Arity() {
-		return nil, runtimeErrorf(node.Paren, "%v espera %s y recibió %d",
+		return nil, runtimeErrorf(paren, "%v espera %s y recibió %d",
 			function, pluralArguments(function.Arity()), len(arguments))
 	}
 

@@ -22,6 +22,7 @@ func TestResolverErrores(t *testing.T) {
 		{name: "una clase hereda de si misma", source: "class A < A {}"},
 		{name: "super afuera de una clase", source: "super.m();"},
 		{name: "super en una clase sin superclase", source: "class A { m() { super.m(); } }"},
+		{name: "defer afuera de una funcion", source: "fun f() {} defer f();"},
 	}
 
 	for _, test := range tests {

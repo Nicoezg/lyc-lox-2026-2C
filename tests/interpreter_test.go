@@ -112,6 +112,9 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "heredar de algo que no es una clase", source: "var A = 1; class B < A {}"},
 		{name: "heredar de una clase sin declarar", source: "class B < A {}"},
 		{name: "super con un metodo que no existe", source: "class A {} class B < A { m() { super.m(); } } B().m();"},
+		{name: "defer de algo que no es una funcion", source: `fun f() { defer "x"(); } f();`},
+		{name: "un error en un defer", source: "fun g() { 1 / 0; } fun f() { defer g(); } f();"},
+		{name: "un error al evaluar los argumentos del defer", source: "fun g(x) {} fun f() { defer g(1 / 0); } f();"},
 	}
 
 	for _, test := range tests {
@@ -412,6 +415,45 @@ func TestInterpreterClases(t *testing.T) {
 				print f();`,
 			want: "7",
 		},
+		{
+			name:   "defer corre al terminar la funcion, del ultimo al primero",
+			source: "fun p(x) { print x; } fun f() { defer p(1); defer p(2); print 3; } f();",
+			want:   "3\n2\n1",
+		},
+		{
+			name:   "los argumentos se evaluan en el defer",
+			source: "fun p(x) { print x; } fun f() { var x = 1; defer p(x); x = 2; } f();",
+			want:   "1",
+		},
+		{
+			name:   "una closure diferida ve los cambios posteriores",
+			source: "fun f() { var x = 1; fun mostrar() { print x; } defer mostrar(); x = 2; } f();",
+			want:   "2",
+		},
+		{
+			name:   "defer corre despues de evaluar el return",
+			source: `fun p(x) { print x; } fun f() { var x = 1; defer p("defer"); return x; } print f();`,
+			want:   "defer\n1",
+		},
+		{
+			name: "cada funcion corre sus propios defer",
+			source: `
+				fun p(x) { print x; }
+				fun g() { defer p("g"); }
+				fun f() { defer p("f"); g(); p("despues de g"); }
+				f();`,
+			want: "g\ndespues de g\nf",
+		},
+		{
+			name:   "defer adentro de un for se acumula hasta que termina la funcion",
+			source: "fun p(x) { print x; } fun f() { for (var i = 0; i < 3; i = i + 1) defer p(i); print \"fin\"; } f();",
+			want:   "fin\n2\n1\n0",
+		},
+		{
+			name:   "defer de un metodo",
+			source: `class A { m() { print this.x; } } fun f() { var a = A(); a.x = "a"; defer a.m(); } f();`,
+			want:   "a",
+		},
 	}
 
 	for _, test := range tests {
@@ -424,5 +466,15 @@ func TestInterpreterClases(t *testing.T) {
 				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
 			}
 		})
+	}
+}
+
+func TestInterpreterDeferConError(t *testing.T) {
+	got := run(t, "fun p(x) { print x; } fun f() { defer p(1); 1 / 0; } f();")
+	if got.exit != exitRuntime {
+		t.Errorf("salió con %d, se esperaba %d", got.exit, exitRuntime)
+	}
+	if got.stdout != "1" {
+		t.Errorf("salida\n got: %q\nwant: %q", got.stdout, "1")
 	}
 }

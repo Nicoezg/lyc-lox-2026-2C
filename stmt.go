@@ -141,6 +141,19 @@ func (s *ClassStmt) String() string {
 	return b.String()
 }
 
+// DeferStmt deja una llamada para cuando termine la funcion, como el defer de
+// Go: defer cerrar(archivo);
+type DeferStmt struct {
+	Keyword Token
+	Call    *CallExpr
+}
+
+func (s *DeferStmt) stmt() {}
+
+func (s *DeferStmt) String() string {
+	return fmt.Sprintf("(defer %v)", s.Call)
+}
+
 // ReturnStmt corta la funcion y devuelve Value. Value es nil en un return
 // sin valor, y entonces la funcion devuelve nil.
 //
