@@ -77,13 +77,14 @@ func TestInterpreterSalida(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := run(t, test.source)
-			if got.exit != 0 {
-				t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
-			}
-			if got.stdout != test.want {
-				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
-			}
+			eachBackend(t, test.source, func(t *testing.T, got result) {
+				if got.exit != 0 {
+					t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
+				}
+				if got.stdout != test.want {
+					t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
+				}
+			})
 		})
 	}
 }
@@ -119,9 +120,11 @@ func TestInterpreterErrores(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := run(t, test.source); got.exit != exitRuntime {
-				t.Errorf("golox %q salió con %d, se esperaba %d", test.source, got.exit, exitRuntime)
-			}
+			eachBackend(t, test.source, func(t *testing.T, got result) {
+				if got.exit != exitRuntime {
+					t.Errorf("golox %q salió con %d, se esperaba %d", test.source, got.exit, exitRuntime)
+				}
+			})
 		})
 	}
 }
@@ -142,9 +145,11 @@ func TestInterpreterImprimeValores(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		if got := run(t, test.source); got.stdout != test.want {
-			t.Errorf("golox %q imprimió %q, se esperaba %q", test.source, got.stdout, test.want)
-		}
+		eachBackend(t, test.source, func(t *testing.T, got result) {
+			if got.stdout != test.want {
+				t.Errorf("golox %q imprimió %q, se esperaba %q", test.source, got.stdout, test.want)
+			}
+		})
 	}
 }
 
@@ -458,23 +463,25 @@ func TestInterpreterClases(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := run(t, test.source)
-			if got.exit != 0 {
-				t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
-			}
-			if got.stdout != test.want {
-				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
-			}
+			eachBackend(t, test.source, func(t *testing.T, got result) {
+				if got.exit != 0 {
+					t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
+				}
+				if got.stdout != test.want {
+					t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
+				}
+			})
 		})
 	}
 }
 
 func TestInterpreterDeferConError(t *testing.T) {
-	got := run(t, "fun p(x) { print x; } fun f() { defer p(1); 1 / 0; } f();")
-	if got.exit != exitRuntime {
-		t.Errorf("salió con %d, se esperaba %d", got.exit, exitRuntime)
-	}
-	if got.stdout != "1" {
-		t.Errorf("salida\n got: %q\nwant: %q", got.stdout, "1")
-	}
+	eachBackend(t, "fun p(x) { print x; } fun f() { defer p(1); 1 / 0; } f();", func(t *testing.T, got result) {
+		if got.exit != exitRuntime {
+			t.Errorf("salió con %d, se esperaba %d", got.exit, exitRuntime)
+		}
+		if got.stdout != "1" {
+			t.Errorf("salida\n got: %q\nwant: %q", got.stdout, "1")
+		}
+	})
 }
