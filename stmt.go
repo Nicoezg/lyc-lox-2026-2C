@@ -117,6 +117,30 @@ func (s *FunctionStmt) String() string {
 	return fmt.Sprintf("(fun %s (%s) %v)", s.Name.Lexeme, strings.Join(params, " "), body)
 }
 
+// ClassStmt declara una clase, como class Punto { mover(x) { ... } }
+// Superclass es la clase de la que hereda, en class B < A, o nil si no
+// hereda de ninguna.
+type ClassStmt struct {
+	Name       Token
+	Superclass *VariableExpr
+	Methods    []*FunctionStmt
+}
+
+func (s *ClassStmt) stmt() {}
+
+func (s *ClassStmt) String() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "(class %s", s.Name.Lexeme)
+	if s.Superclass != nil {
+		fmt.Fprintf(&b, " < %v", s.Superclass)
+	}
+	for _, method := range s.Methods {
+		fmt.Fprintf(&b, " %v", method)
+	}
+	b.WriteString(")")
+	return b.String()
+}
+
 // ReturnStmt corta la funcion y devuelve Value. Value es nil en un return
 // sin valor, y entonces la funcion devuelve nil.
 //

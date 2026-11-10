@@ -45,6 +45,41 @@ func TestParserArbol(t *testing.T) {
 			source: "f(1)(2);",
 			want:   "(call (call f <1>) <2>)",
 		},
+		{
+			name:   "declaracion de clase",
+			source: "class Punto {}",
+			want:   "(class Punto)",
+		},
+		{
+			name:   "clase con metodos",
+			source: "class A { m(a) { return a; } n() {} }",
+			want:   "(class A (fun m (a) (block (return a))) (fun n () (block)))",
+		},
+		{
+			name:   "propiedades encadenadas",
+			source: "a.b.c;",
+			want:   "(get (get a b) c)",
+		},
+		{
+			name:   "solo la ultima propiedad se asigna",
+			source: "a.b.c = 1;",
+			want:   "(set (get a b) c <1>)",
+		},
+		{
+			name:   "propiedades y llamadas mezcladas",
+			source: "a.b(1).c;",
+			want:   "(get (call (get a b) <1>) c)",
+		},
+		{
+			name:   "asignar un campo de this",
+			source: "this.x = 1;",
+			want:   "(set this x <1>)",
+		},
+		{
+			name:   "clase que hereda y llama a super",
+			source: "class B < A { m() { return super.m(); } }",
+			want:   "(class B < A (fun m () (block (return (call (super m))))))",
+		},
 	}
 
 	for _, test := range tests {
@@ -68,6 +103,13 @@ func TestParserErrores(t *testing.T) {
 		{name: "falta el punto y coma", source: "print 1"},
 		{name: "objetivo de asignacion invalido", source: "a + b = 1;"},
 		{name: "parentesis sin cerrar", source: "(1 + 2;"},
+		{name: "clase sin nombre", source: "class {}"},
+		{name: "clase sin cuerpo", source: "class A;"},
+		{name: "punto sin nombre de propiedad", source: "a.;"},
+		{name: "asignar al resultado de una llamada", source: "a.b() = 1;"},
+		{name: "metodo declarado con fun", source: "class A { fun m() {} }"},
+		{name: "campo declarado en la clase", source: "class A { var x = 1; }"},
+		{name: "clase sin cerrar", source: "class A { m() {}"},
 	}
 
 	for _, test := range tests {

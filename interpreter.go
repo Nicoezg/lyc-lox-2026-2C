@@ -26,7 +26,7 @@ func (e *RuntimeError) Error() string {
 type Interpreter struct {
 	globals     *Environment
 	environment *Environment
-	locals map[Expr]int
+	locals      map[Expr]int
 }
 
 func NewInterpreter() *Interpreter {
@@ -147,6 +147,38 @@ func (i *Interpreter) execute(statement Stmt) error {
 		i.environment.Define(node.Name.Lexeme, function)
 		return nil
 
+	case *ClassStmt:
+		var superclass *LoxClass
+		if node.Superclass != nil {
+			value, err := i.evaluate(node.Superclass)
+			if err != nil {
+				return err
+			}
+			class, ok := value.(*LoxClass)
+			if !ok {
+				return runtimeErrorf(node.Superclass.Name, "la superclase tiene que ser una clase: %s", node.Superclass.Name.Lexeme)
+			}
+			superclass = class
+		}
+
+		// los metodos se quedan con un entorno donde super es la superclase
+		closure := i.environment
+		if superclass != nil {
+			closure = NewEnvironment(i.environment)
+			closure.Define("super", superclass)
+		}
+
+		methods := map[string]*LoxFunction{}
+		for _, method := range node.Methods {
+			methods[method.Name.Lexeme] = &LoxFunction{
+				declaration:   method,
+				closure:       closure,
+				isInitializer: method.Name.Lexeme == "init",
+			}
+		}
+		i.environment.Define(node.Name.Lexeme, &LoxClass{name: node.Name.Lexeme, superclass: superclass, methods: methods})
+		return nil
+
 	case *ReturnStmt:
 		var value any
 		if node.Value != nil {
@@ -191,6 +223,21 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 	case *VariableExpr:
 		return i.lookUpVariable(node.Name, node)
 
+	case *ThisExpr:
+		return i.lookUpVariable(node.Keyword, node)
+
+	case *SuperExpr:
+		// super esta a la distancia que anoto el resolver, y this justo un
+		// entorno mas abajo.
+		distance := i.locals[node]
+		superclass := i.environment.GetAt(distance, "super").(*LoxClass)
+		instance := i.environment.GetAt(distance-1, "this").(*LoxInstance)
+		method, ok := superclass.findMethod(node.Method.Lexeme)
+		if !ok {
+			return nil, runtimeErrorf(node.Method, "propiedad no definida: %s", node.Method.Lexeme)
+		}
+		return method.bind(instance), nil
+
 	case *AssignExpr:
 		value, err := i.evaluate(node.Value)
 		if err != nil {
@@ -215,9 +262,45 @@ func (i *Interpreter) evaluate(expr Expr) (any, error) {
 
 	case *CallExpr:
 		return i.call(node)
+
+	case *GetExpr:
+		object, err := i.evaluate(node.Object)
+		if err != nil {
+			return nil, err
+		}
+		instance, ok := object.(*LoxInstance)
+		if !ok {
+			return nil, runtimeErrorf(node.Name, "solo las instancias tienen propiedades: %s", describe(object))
+		}
+		return instance.Get(node.Name)
+
+	case *SetExpr:
+		return i.set(node)
 	}
 
 	return nil, fmt.Errorf("nodo desconocido: %T", expr)
+}
+
+// set evalua primero el objeto y chequea que sea una instancia, y recien
+// despues evalua el valor. Asi "hola".x = f() falla antes de llamar a f.
+func (i *Interpreter) set(node *SetExpr) (any, error) {
+	object, err := i.evaluate(node.Object)
+	if err != nil {
+		return nil, err
+	}
+
+	instance, ok := object.(*LoxInstance)
+	if !ok {
+		return nil, runtimeErrorf(node.Name, "solo las instancias tienen campos: %s", describe(object))
+	}
+
+	value, err := i.evaluate(node.Value)
+	if err != nil {
+		return nil, err
+	}
+
+	instance.Set(node.Name, value)
+	return value, nil
 }
 
 func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
@@ -261,7 +344,7 @@ func (i *Interpreter) call(node *CallExpr) (any, error) {
 
 	function, ok := callee.(Callable)
 	if !ok {
-		return nil, runtimeErrorf(node.Paren, "solo se pueden llamar funciones: %s", describe(callee))
+		return nil, runtimeErrorf(node.Paren, "solo se pueden llamar funciones y clases: %s", describe(callee))
 	}
 
 	if len(arguments) != function.Arity() {
@@ -363,7 +446,7 @@ func (i *Interpreter) binary(node *BinaryExpr) (any, error) {
 		if r == 0 {
 			return nil, runtimeErrorf(operator, "módulo por cero")
 		}
-		// el libro no dice nada del operador '%'. 
+		// el libro no dice nada del operador '%'.
 		// Por eso, decidimos que el resto lleva el signo del dividendo, como en Go: -7 % 3 da -1
 		return math.Mod(l, r), nil
 

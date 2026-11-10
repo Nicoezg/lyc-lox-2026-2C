@@ -17,8 +17,9 @@ type Callable interface {
 // funcion se lo lleva consigo, y por eso puede seguir usando las variables de
 // ese entorno aunque el bloque o la funcion donde nacio ya hayan terminado.
 type LoxFunction struct {
-	declaration *FunctionStmt
-	closure     *Environment
+	declaration   *FunctionStmt
+	closure       *Environment
+	isInitializer bool
 }
 
 func (f *LoxFunction) Arity() int {
@@ -41,15 +42,31 @@ func (f *LoxFunction) Call(interpreter *Interpreter, arguments []any) (any, erro
 	err := interpreter.executeBlock(f.declaration.Body, environment)
 
 	// un return adentro del cuerpo llega hasta aca como returnSignal
-	if ret, ok := err.(*returnSignal); ok {
-		return ret.value, nil
-	}
-	if err != nil {
+	ret, isReturn := err.(*returnSignal)
+	if err != nil && !isReturn {
 		return nil, err
+	}
+
+	// init devuelve this aunque termine con un return vacio. this esta en el
+	// entorno que armo bind, que es el closure
+	if f.isInitializer {
+		return f.closure.GetAt(0, "this"), nil
+	}
+	if isReturn {
+		return ret.value, nil
 	}
 
 	// el cuerpo termino sin pasar por ningun return
 	return nil, nil
+}
+
+// bind devuelve una copia del metodo con un entorno nuevo entre el closure y
+// la llamada, donde this vale instance. Asi el metodo queda atado a la
+// instancia desde la que se lo saco, aunque se guarde y se llame despues.
+func (f *LoxFunction) bind(instance *LoxInstance) *LoxFunction {
+	environment := NewEnvironment(f.closure)
+	environment.Define("this", instance)
+	return &LoxFunction{declaration: f.declaration, closure: environment, isInitializer: f.isInitializer}
 }
 
 func (f *LoxFunction) String() string {

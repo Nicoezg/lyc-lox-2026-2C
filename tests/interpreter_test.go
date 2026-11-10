@@ -100,6 +100,18 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "llamar algo que no es funcion", source: `"f"();`},
 		{name: "cantidad de argumentos incorrecta", source: "fun f(a, b) {} f(1);"},
 		{name: "variable sin declarar", source: "print x;"},
+		{name: "pasarle argumentos a una clase sin init", source: "class A {} A(1);"},
+		{name: "leer una propiedad que no existe", source: "class A {} A().x;"},
+		{name: "leer una propiedad de algo que no es instancia", source: `"hola".x;`},
+		{name: "asignar una propiedad a algo que no es instancia", source: "var n = 1; n.x = 2;"},
+		{name: "llamar un metodo que no existe", source: "class A {} A().m();"},
+		{name: "cantidad de argumentos incorrecta en un metodo", source: "class A { m(a) {} } A().m();"},
+		{name: "faltan argumentos para init", source: "class A { init(x) {} } A();"},
+		{name: "sobran argumentos para init", source: "class A { init() {} } A(1);"},
+		{name: "un error adentro de init corta la creacion", source: "class A { init() { 1 / 0; } } A();"},
+		{name: "heredar de algo que no es una clase", source: "var A = 1; class B < A {}"},
+		{name: "heredar de una clase sin declarar", source: "class B < A {}"},
+		{name: "super con un metodo que no existe", source: "class A {} class B < A { m() { super.m(); } } B().m();"},
 	}
 
 	for _, test := range tests {
@@ -130,5 +142,287 @@ func TestInterpreterImprimeValores(t *testing.T) {
 		if got := run(t, test.source); got.stdout != test.want {
 			t.Errorf("golox %q imprimió %q, se esperaba %q", test.source, got.stdout, test.want)
 		}
+	}
+}
+
+func TestInterpreterClases(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{name: "imprimir una clase", source: "class Punto {} print Punto;", want: "<class Punto>"},
+		{name: "imprimir una instancia", source: "class Punto {} print Punto();", want: "<Punto instance>"},
+		{
+			name:   "cada llamada crea una instancia distinta",
+			source: "class A {} var a = A(); var b = A(); print a == a; print a == b;",
+			want:   "true\nfalse",
+		},
+		{
+			name:   "una clase se puede pasar como cualquier valor",
+			source: "class A {} fun crear(clase) { return clase(); } print crear(A);",
+			want:   "<A instance>",
+		},
+		{
+			name:   "clase declarada en un bloque",
+			source: "{ class A {} print A(); }",
+			want:   "<A instance>",
+		},
+		{
+			name:   "asignar y leer un campo",
+			source: "class A {} var a = A(); a.x = 1; print a.x;",
+			want:   "1",
+		},
+		{
+			name:   "asignar un campo devuelve el valor asignado",
+			source: "class A {} var a = A(); print a.x = 2;",
+			want:   "2",
+		},
+		{
+			name:   "cambiar el valor de un campo",
+			source: "class A {} var a = A(); a.x = 1; a.x = a.x + 1; print a.x;",
+			want:   "2",
+		},
+		{
+			name:   "un campo puede valer nil",
+			source: "class A {} var a = A(); a.x = nil; print a.x;",
+			want:   "nil",
+		},
+		{
+			name:   "cada instancia tiene sus propios campos",
+			source: "class A {} var a = A(); var b = A(); a.x = 1; b.x = 2; print a.x; print b.x;",
+			want:   "1\n2",
+		},
+		{
+			name:   "dos variables con la misma instancia ven los mismos campos",
+			source: "class A {} var a = A(); var b = a; b.x = 1; print a.x;",
+			want:   "1",
+		},
+		{
+			name:   "campos encadenados",
+			source: "class A {} var a = A(); a.b = A(); a.b.c = 3; print a.b.c;",
+			want:   "3",
+		},
+		{
+			name:   "un campo puede guardar una funcion y llamarse",
+			source: "class A {} fun f() { return 1; } var a = A(); a.f = f; print a.f();",
+			want:   "1",
+		},
+		{
+			name:   "llamar un metodo",
+			source: `class A { saludar() { print "hola"; } } A().saludar();`,
+			want:   "hola",
+		},
+		{
+			name:   "metodo con parametros y return",
+			source: "class Calculadora { sumar(a, b) { return a + b; } } print Calculadora().sumar(1, 2);",
+			want:   "3",
+		},
+		{
+			name:   "imprimir un metodo",
+			source: "class A { m() {} } print A().m;",
+			want:   "<fn m>",
+		},
+		{
+			name:   "un metodo se puede guardar y llamar despues",
+			source: `class A { m() { return "m"; } } var m = A().m; print m();`,
+			want:   "m",
+		},
+		{
+			name:   "todas las instancias comparten los metodos",
+			source: "class A { m() { return 1; } } var a = A(); var b = A(); print a.m() + b.m();",
+			want:   "2",
+		},
+		{
+			name:   "un campo tapa a un metodo con el mismo nombre",
+			source: `class A { m() { return "metodo"; } } var a = A(); a.m = "campo"; print a.m;`,
+			want:   "campo",
+		},
+		{
+			name:   "un metodo ve las variables de donde se declaro la clase",
+			source: `var saludo = "hola"; class A { m() { return saludo; } } print A().m();`,
+			want:   "hola",
+		},
+		{
+			name:   "un metodo puede crear instancias de su propia clase",
+			source: "class Nodo { nuevo() { return Nodo(); } } print Nodo().nuevo();",
+			want:   "<Nodo instance>",
+		},
+		{
+			name:   "this lee los campos de la instancia",
+			source: "class A { getX() { return this.x; } } var a = A(); a.x = 3; print a.getX();",
+			want:   "3",
+		},
+		{
+			name: "this modifica los campos de la instancia",
+			source: `
+				class Contador { sumar() { this.n = this.n + 1; } }
+				var c = Contador();
+				c.n = 0;
+				c.sumar();
+				c.sumar();
+				print c.n;`,
+			want: "2",
+		},
+		{
+			name:   "this es la instancia desde la que se llamo",
+			source: "class A { yo() { return this; } } var a = A(); print a.yo() == a;",
+			want:   "true",
+		},
+		{
+			name:   "imprimir this",
+			source: "class A { m() { print this; } } A().m();",
+			want:   "<A instance>",
+		},
+		{
+			name: "cada instancia tiene su propio this",
+			source: `
+				class A { nombre() { return this.n; } }
+				var a = A(); a.n = "a";
+				var b = A(); b.n = "b";
+				print a.nombre();
+				print b.nombre();`,
+			want: "a\nb",
+		},
+		{
+			name:   "un metodo llama a otro con this",
+			source: `class A { a() { return this.b(); } b() { return "b"; } } print A().a();`,
+			want:   "b",
+		},
+		{
+			name: "un metodo guardado sigue atado a su instancia",
+			source: `
+				class A { nombre() { return this.n; } }
+				var a = A(); a.n = "a";
+				var b = A(); b.n = "b";
+				b.m = a.nombre;
+				print b.m();`,
+			want: "a",
+		},
+		{
+			name: "una funcion adentro de un metodo ve this",
+			source: `
+				class A { f() { fun g() { return this.x; } return g; } }
+				var a = A(); a.x = 7;
+				print a.f()();`,
+			want: "7",
+		},
+		{
+			name: "init recibe los argumentos de la clase",
+			source: `
+				class Punto { init(x, y) { this.x = x; this.y = y; } }
+				var p = Punto(1, 2);
+				print p.x;
+				print p.y;`,
+			want: "1\n2",
+		},
+		{
+			name:   "init sin parametros",
+			source: "class A { init() { this.x = 0; } } print A().x;",
+			want:   "0",
+		},
+		{
+			name:   "init puede llamar a otros metodos",
+			source: "class A { init() { this.x = this.doble(2); } doble(n) { return n * 2; } } print A().x;",
+			want:   "4",
+		},
+		{
+			name: "llamar a init directamente devuelve la instancia",
+			source: `
+				class Punto { init(x) { this.x = x; } }
+				var p = Punto(1);
+				print p.init(3) == p;
+				print p.x;`,
+			want: "true\n3",
+		},
+		{
+			name: "un return vacio en init devuelve la instancia",
+			source: `
+				class A { init() { this.x = 1; return; this.x = 2; } }
+				var a = A();
+				print a.x;
+				print a.init() == a;`,
+			want: "1\ntrue",
+		},
+		{
+			name:   "una subclase hereda los metodos",
+			source: `class A { hola() { return "A"; } } class B < A {} print B().hola();`,
+			want:   "A",
+		},
+		{
+			name:   "se hereda a traves de varias clases",
+			source: `class A { hola() { return "A"; } } class B < A {} class C < B {} print C().hola();`,
+			want:   "A",
+		},
+		{
+			name:   "un metodo de la subclase tapa al de la superclase",
+			source: `class A { m() { return "A"; } } class B < A { m() { return "B"; } } print B().m();`,
+			want:   "B",
+		},
+		{
+			name: "super llama al metodo de la superclase",
+			source: `
+				class A { m() { return "A"; } }
+				class B < A { m() { return super.m() + "B"; } }
+				print B().m();`,
+			want: "AB",
+		},
+		{
+			name: "this en un metodo heredado es la instancia de la subclase",
+			source: `
+				class A { nombre() { return this.n; } }
+				class B < A { init() { this.n = "b"; } }
+				print B().nombre();`,
+			want: "b",
+		},
+		{
+			name: "init se hereda con su aridad",
+			source: `
+				class A { init(x) { this.x = x; } }
+				class B < A {}
+				print B(3).x;`,
+			want: "3",
+		},
+		{
+			name: "super.init inicializa la parte de la superclase",
+			source: `
+				class A { init(x) { this.x = x; } }
+				class B < A { init(x, y) { super.init(x); this.y = y; } }
+				var b = B(1, 2);
+				print b.x + b.y;`,
+			want: "3",
+		},
+		{
+			name: "super depende de la clase donde se escribio el metodo",
+			source: `
+				class A { m() { return "A"; } }
+				class B < A { m() { return "B"; } probar() { return super.m(); } }
+				class C < B {}
+				print C().probar();`,
+			want: "A",
+		},
+		{
+			name: "un metodo sacado con super queda atado a la instancia",
+			source: `
+				class A { m() { return this.x; } }
+				class B < A { sacar() { return super.m; } }
+				var b = B();
+				b.x = 7;
+				var f = b.sacar();
+				print f();`,
+			want: "7",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := run(t, test.source)
+			if got.exit != 0 {
+				t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
+			}
+			if got.stdout != test.want {
+				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
+			}
+		})
 	}
 }

@@ -21,6 +21,18 @@ type functionType int
 const (
 	noFunction functionType = iota
 	inFunction
+	inMethod
+	inInitializer
+)
+
+// classType dice si el resolver esta adentro de una clase, para saber si un
+// this es valido, y si esa clase hereda de otra, para saber si un super lo es.
+type classType int
+
+const (
+	noClass classType = iota
+	inClass
+	inSubclass
 )
 
 // Resolver recorre el arbol una sola vez, antes de ejecutar, y decide para
@@ -38,9 +50,10 @@ const (
 // no se anotan. Con la pila vacía una variable queno esté se asume
 // global y se busca por nombre al ejecutar.
 type Resolver struct {
-	interpreter *Interpreter
-	scopes []map[string]bool
+	interpreter     *Interpreter
+	scopes          []map[string]bool
 	currentFunction functionType
+	currentClass    classType
 }
 
 func NewResolver(interpreter *Interpreter) *Resolver {
@@ -88,7 +101,48 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 			return err
 		}
 		r.define(node.Name)
-		return r.resolveFunction(node)
+		return r.resolveFunction(node, inFunction)
+
+	case *ClassStmt:
+		// una clase es una variable mas, con la clase como valor
+		if err := r.declare(node.Name); err != nil {
+			return err
+		}
+		r.define(node.Name)
+
+		enclosingClass := r.currentClass
+		r.currentClass = inClass
+		defer func() { r.currentClass = enclosingClass }()
+
+		if node.Superclass != nil {
+			if node.Superclass.Name.Lexeme == node.Name.Lexeme {
+				return &ResolveError{Line: node.Superclass.Name.Line, Msg: "una clase no puede heredar de si misma"}
+			}
+			r.currentClass = inSubclass
+			if err := r.resolveExpression(node.Superclass); err != nil {
+				return err
+			}
+
+			// super vive en un scope propio, padre del de this
+			r.beginScope()
+			defer r.endScope()
+			r.scopes[len(r.scopes)-1]["super"] = true
+		}
+
+		r.beginScope()
+		defer r.endScope()
+		r.scopes[len(r.scopes)-1]["this"] = true
+
+		for _, method := range node.Methods {
+			kind := inMethod
+			if method.Name.Lexeme == "init" {
+				kind = inInitializer
+			}
+			if err := r.resolveFunction(method, kind); err != nil {
+				return err
+			}
+		}
+		return nil
 
 	case *ExpressionStmt:
 		return r.resolveExpression(node.Expression)
@@ -119,6 +173,9 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 		if r.currentFunction == noFunction {
 			return &ResolveError{Line: node.Keyword.Line, Msg: "return afuera de una función"}
 		}
+		if node.Value != nil && r.currentFunction == inInitializer {
+			return &ResolveError{Line: node.Keyword.Line, Msg: "init no puede devolver un valor"}
+		}
 		if node.Value != nil {
 			return r.resolveExpression(node.Value)
 		}
@@ -129,10 +186,10 @@ func (r *Resolver) resolveStatement(statement Stmt) error {
 }
 
 // abre un scope para los parametros y resuelve el cuerpo
-// adentro de ese mismo scope.
-func (r *Resolver) resolveFunction(function *FunctionStmt) error {
+// adentro de ese mismo scope. kind dice si es una funcion o un metodo.
+func (r *Resolver) resolveFunction(function *FunctionStmt, kind functionType) error {
 	enclosing := r.currentFunction
-	r.currentFunction = inFunction
+	r.currentFunction = kind
 	defer func() { r.currentFunction = enclosing }()
 
 	r.beginScope()
@@ -159,6 +216,23 @@ func (r *Resolver) resolveExpression(expr Expr) error {
 			}
 		}
 		r.resolveLocal(node, node.Name)
+		return nil
+
+	case *ThisExpr:
+		if r.currentClass == noClass {
+			return &ResolveError{Line: node.Keyword.Line, Msg: "this afuera de una clase"}
+		}
+		r.resolveLocal(node, node.Keyword)
+		return nil
+
+	case *SuperExpr:
+		switch r.currentClass {
+		case noClass:
+			return &ResolveError{Line: node.Keyword.Line, Msg: "super afuera de una clase"}
+		case inClass:
+			return &ResolveError{Line: node.Keyword.Line, Msg: "super en una clase que no hereda de ninguna"}
+		}
+		r.resolveLocal(node, node.Keyword)
 		return nil
 
 	case *AssignExpr:
@@ -191,6 +265,17 @@ func (r *Resolver) resolveExpression(expr Expr) error {
 			}
 		}
 		return nil
+
+	// el nombre de la propiedad no se resuelve, porque las propiedades se
+	// buscan en la instancia al ejecutar y no en los scopes
+	case *GetExpr:
+		return r.resolveExpression(node.Object)
+
+	case *SetExpr:
+		if err := r.resolveExpression(node.Value); err != nil {
+			return err
+		}
+		return r.resolveExpression(node.Object)
 
 	case *UnaryExpr:
 		return r.resolveExpression(node.Right)
