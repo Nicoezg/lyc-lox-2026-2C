@@ -54,6 +54,22 @@ func TestBytecodeListado(t *testing.T) {
 0013 GET_GLOBAL a
 0016 PRINT`,
 		},
+		{
+			name:   "las locales van por slot y se sacan de la pila al cerrar el bloque",
+			source: "{ var a = 1; { var b = a; b = 2; print b; } print a; }",
+			want: `
+0000 CONST 1
+0003 GET_LOCAL 0
+0006 CONST 2
+0009 SET_LOCAL 1
+0012 POP
+0013 GET_LOCAL 1
+0016 PRINT
+0017 POP
+0018 GET_LOCAL 0
+0021 PRINT
+0022 POP`,
+		},
 	}
 
 	for _, test := range tests {

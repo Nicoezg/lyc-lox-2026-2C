@@ -18,6 +18,35 @@ func TestInterpreterSalida(t *testing.T) {
 		{name: "nil es igual a nil", source: "print nil == nil;", want: "true"},
 		{name: "no convierte tipos al comparar", source: `print "1" == 1;`, want: "false"},
 		{
+			name: "una local tapa a la del bloque padre",
+			source: `
+				var a = "global";
+				{
+					var a = "padre";
+					{ var a = "hijo"; print a; }
+					print a;
+				}
+				print a;`,
+			want: "hijo\npadre\nglobal",
+		},
+		{
+			name: "asignar una local del bloque padre",
+			source: `
+				{
+					var a = 1;
+					var b;
+					{ a = b = a + 1; }
+					print a;
+					print b;
+				}`,
+			want: "2\n2",
+		},
+		{
+			name:   "una local se puede inicializar con la del bloque padre",
+			source: "{ var a = 1; { var b = a + 1; print b; } }",
+			want:   "2",
+		},
+		{
 			name:   "parametros",
 			source: "fun sumar(a, b) { return a + b; } print sumar(1, 2);",
 			want:   "3",
@@ -101,6 +130,7 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "llamar algo que no es funcion", source: `"f"();`},
 		{name: "cantidad de argumentos incorrecta", source: "fun f(a, b) {} f(1);"},
 		{name: "variable sin declarar", source: "print x;"},
+		{name: "una local no existe despues de su bloque", source: "{ var x = 1; } print x;"},
 		{name: "pasarle argumentos a una clase sin init", source: "class A {} A(1);"},
 		{name: "leer una propiedad que no existe", source: "class A {} A().x;"},
 		{name: "leer una propiedad de algo que no es instancia", source: `"hola".x;`},

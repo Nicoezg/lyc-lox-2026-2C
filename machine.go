@@ -51,6 +51,12 @@ func (m *VirtualMachine) run(b *Bytecode) error {
 			}
 			m.globals[name] = m.peek()
 
+		case opGetLocal:
+			m.push(m.stack[operand])
+
+		case opSetLocal:
+			m.stack[operand] = m.peek()
+
 		case opPop:
 			m.pop()
 

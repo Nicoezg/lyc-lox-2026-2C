@@ -33,10 +33,21 @@ var binaryOpcodes = func() map[TokenType]opcode {
 //
 // err es el primer error. No corta el recorrido, se compila todo igual y al
 // final se devuelve el primero.
+//
+// locals son las variables locales visibles, en el orden en que se declararon.
+// La posicion de cada una en la lista es su slot en la pila de la VM. depth
+// es la cantidad de bloques abiertos. depth 0 una variable es global.
 type compiler struct {
 	bytecode *Bytecode
 	line     int
 	err      error
+	locals   []local
+	depth    int
+}
+
+type local struct {
+	name  string
+	depth int
 }
 
 // Compile pasa un programa ya resuelto a bytecode.
@@ -65,7 +76,22 @@ func (c *compiler) statement(statement Stmt) {
 			c.emitConstant(nil)
 		}
 		c.line = node.Name.Line
-		c.emitOperand(opDefineGlobal, c.constant(node.Name.Lexeme))
+		if c.depth > 0 {
+			c.locals = append(c.locals, local{name: node.Name.Lexeme, depth: c.depth})
+		} else {
+			c.emitOperand(opDefineGlobal, c.constant(node.Name.Lexeme))
+		}
+
+	case *BlockStmt:
+		c.depth++
+		for _, inner := range node.Statements {
+			c.statement(inner)
+		}
+		c.depth--
+		for len(c.locals) > 0 && c.locals[len(c.locals)-1].depth > c.depth {
+			c.locals = c.locals[:len(c.locals)-1]
+			c.emit(opPop)
+		}
 
 	default:
 		c.fail("%s %T", notYetCompiled, statement)
@@ -97,16 +123,35 @@ func (c *compiler) expression(expr Expr) {
 
 	case *VariableExpr:
 		c.line = node.Name.Line
-		c.emitOperand(opGetGlobal, c.constant(node.Name.Lexeme))
+		if slot, ok := c.slot(node.Name.Lexeme); ok {
+			c.emitOperand(opGetLocal, slot)
+		} else {
+			c.emitOperand(opGetGlobal, c.constant(node.Name.Lexeme))
+		}
 
 	case *AssignExpr:
 		c.expression(node.Value)
 		c.line = node.Name.Line
-		c.emitOperand(opSetGlobal, c.constant(node.Name.Lexeme))
+		if slot, ok := c.slot(node.Name.Lexeme); ok {
+			c.emitOperand(opSetLocal, slot)
+		} else {
+			c.emitOperand(opSetGlobal, c.constant(node.Name.Lexeme))
+		}
 
 	default:
 		c.fail("%s %T", notYetCompiled, expr)
 	}
+}
+
+// slot busca la local mas cercana con ese nombre. Si no hay ninguna, la
+// variable es global.
+func (c *compiler) slot(name string) (int, bool) {
+	for i := len(c.locals) - 1; i >= 0; i-- {
+		if c.locals[i].name == name {
+			return i, true
+		}
+	}
+	return 0, false
 }
 
 func (c *compiler) emit(op opcode) {

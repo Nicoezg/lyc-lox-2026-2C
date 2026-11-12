@@ -12,6 +12,8 @@ const (
 	opDefineGlobal
 	opGetGlobal
 	opSetGlobal
+	opGetLocal
+	opSetLocal
 	opPop
 	opPrint
 	opNeg
@@ -37,6 +39,7 @@ const (
 	noOperand operandKind = iota
 	constantOperand
 	nameOperand
+	slotOperand
 )
 
 // instructions tiene, para cada opcode, el nombre con el que aparece en el
@@ -49,6 +52,8 @@ var instructions = [...]struct {
 	opDefineGlobal: {"DEFINE_GLOBAL", nameOperand},
 	opGetGlobal:    {"GET_GLOBAL", nameOperand},
 	opSetGlobal:    {"SET_GLOBAL", nameOperand},
+	opGetLocal:     {"GET_LOCAL", slotOperand},
+	opSetLocal:     {"SET_LOCAL", slotOperand},
 	opPop:          {"POP", noOperand},
 	opPrint:        {"PRINT", noOperand},
 	opNeg:          {"NEG", noOperand},
@@ -115,6 +120,8 @@ func (b *Bytecode) String() string {
 				fmt.Fprintf(&out, " %s", describe(b.constants[operand]))
 			case nameOperand:
 				fmt.Fprintf(&out, " %s", b.constants[operand])
+			case slotOperand:
+				fmt.Fprintf(&out, " %d", operand)
 			}
 		}
 		out.WriteString("\n")
