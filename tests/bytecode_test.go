@@ -70,6 +70,46 @@ func TestBytecodeListado(t *testing.T) {
 0021 PRINT
 0022 POP`,
 		},
+		{
+			name:   "if con else salta por encima de la rama que no corresponde",
+			source: "if (true) print 1; else print 2;",
+			want: `
+0000 CONST true
+0003 JUMP_IF_FALSE -> 0013
+0006 CONST 1
+0009 PRINT
+0010 JUMP -> 0017
+0013 CONST 2
+0016 PRINT`,
+		},
+		{
+			name:   "while vuelve a la condicion con un salto hacia atras",
+			source: "var a = 1; while (a < 3) a = a + 1;",
+			want: `
+0000 CONST 1
+0003 DEFINE_GLOBAL a
+0006 GET_GLOBAL a
+0009 CONST 3
+0012 LT
+0013 JUMP_IF_FALSE -> 0030
+0016 GET_GLOBAL a
+0019 CONST 1
+0022 ADD
+0023 SET_GLOBAL a
+0026 POP
+0027 JUMP -> 0006`,
+		},
+		{
+			name:   "and y or dejan el operando si cortan",
+			source: `print 1 and nil or "x";`,
+			want: `
+0000 CONST 1
+0003 JUMP_IF_FALSE_OR_POP -> 0009
+0006 CONST nil
+0009 JUMP_IF_TRUE_OR_POP -> 0015
+0012 CONST "x"
+0015 PRINT`,
+		},
 	}
 
 	for _, test := range tests {
@@ -87,6 +127,13 @@ func TestBytecodeListado(t *testing.T) {
 
 func TestBytecodeDemasiadasConstantes(t *testing.T) {
 	source := "print " + strings.Repeat("1 + ", 70000) + "1;"
+	if got := run(t, source, "--vm"); got.exit != exitData {
+		t.Errorf("golox salió con %d, se esperaba %d", got.exit, exitData)
+	}
+}
+
+func TestBytecodeSaltoDemasiadoLargo(t *testing.T) {
+	source := "{ var a; if (true) {" + strings.Repeat(" a;", 20000) + " } }"
 	if got := run(t, source, "--vm"); got.exit != exitData {
 		t.Errorf("golox salió con %d, se esperaba %d", got.exit, exitData)
 	}

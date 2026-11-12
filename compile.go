@@ -93,6 +93,27 @@ func (c *compiler) statement(statement Stmt) {
 			c.emit(opPop)
 		}
 
+	case *IfStmt:
+		c.expression(node.Condition)
+		skipThen := c.emitJump(opJumpIfFalse)
+		c.statement(node.Then)
+		if node.Else == nil {
+			c.patchJump(skipThen)
+			break
+		}
+		skipElse := c.emitJump(opJump)
+		c.patchJump(skipThen)
+		c.statement(node.Else)
+		c.patchJump(skipElse)
+
+	case *WhileStmt:
+		start := len(c.bytecode.code)
+		c.expression(node.Condition)
+		exit := c.emitJump(opJumpIfFalse)
+		c.statement(node.Body)
+		c.emitOperand(opJump, start)
+		c.patchJump(exit)
+
 	default:
 		c.fail("%s %T", notYetCompiled, statement)
 	}
@@ -138,6 +159,17 @@ func (c *compiler) expression(expr Expr) {
 			c.emitOperand(opSetGlobal, c.constant(node.Name.Lexeme))
 		}
 
+	case *LogicalExpr:
+		c.expression(node.Left)
+		c.line = node.Operator.Line
+		op := opJumpIfTrueOrPop
+		if node.Operator.Type == AND {
+			op = opJumpIfFalseOrPop
+		}
+		end := c.emitJump(op)
+		c.expression(node.Right)
+		c.patchJump(end)
+
 	default:
 		c.fail("%s %T", notYetCompiled, expr)
 	}
@@ -164,6 +196,25 @@ func (c *compiler) emitOperand(op opcode, operand int) {
 		return
 	}
 	c.bytecode.write(c.line, byte(op), byte(operand>>8), byte(operand))
+}
+
+// emitJump escribe un salto hacia adelante, todavia sin destino, y devuelve
+// donde esta su operando.
+func (c *compiler) emitJump(op opcode) int {
+	c.emitOperand(op, 0)
+	return len(c.bytecode.code) - 2
+}
+
+// patchJump hace que el salto en at vaya a la proxima instruccion que se
+// escriba.
+func (c *compiler) patchJump(at int) {
+	target := len(c.bytecode.code)
+	if target > math.MaxUint16 {
+		c.fail("el programa es demasiado grande: un salto no entra en dos bytes")
+		return
+	}
+	c.bytecode.code[at] = byte(target >> 8)
+	c.bytecode.code[at+1] = byte(target)
 }
 
 func (c *compiler) emitConstant(value any) {

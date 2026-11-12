@@ -16,6 +16,10 @@ const (
 	opSetLocal
 	opPop
 	opPrint
+	opJump
+	opJumpIfFalse
+	opJumpIfFalseOrPop
+	opJumpIfTrueOrPop
 	opNeg
 	opNot
 	opAdd
@@ -40,6 +44,7 @@ const (
 	constantOperand
 	nameOperand
 	slotOperand
+	jumpOperand
 )
 
 // instructions tiene, para cada opcode, el nombre con el que aparece en el
@@ -48,27 +53,31 @@ var instructions = [...]struct {
 	name    string
 	operand operandKind
 }{
-	opConst:        {"CONST", constantOperand},
-	opDefineGlobal: {"DEFINE_GLOBAL", nameOperand},
-	opGetGlobal:    {"GET_GLOBAL", nameOperand},
-	opSetGlobal:    {"SET_GLOBAL", nameOperand},
-	opGetLocal:     {"GET_LOCAL", slotOperand},
-	opSetLocal:     {"SET_LOCAL", slotOperand},
-	opPop:          {"POP", noOperand},
-	opPrint:        {"PRINT", noOperand},
-	opNeg:          {"NEG", noOperand},
-	opNot:          {"NOT", noOperand},
-	opAdd:          {"ADD", noOperand},
-	opSub:          {"SUB", noOperand},
-	opMul:          {"MUL", noOperand},
-	opDiv:          {"DIV", noOperand},
-	opMod:          {"MOD", noOperand},
-	opEq:           {"EQ", noOperand},
-	opNe:           {"NE", noOperand},
-	opGt:           {"GT", noOperand},
-	opGe:           {"GE", noOperand},
-	opLt:           {"LT", noOperand},
-	opLe:           {"LE", noOperand},
+	opConst:            {"CONST", constantOperand},
+	opDefineGlobal:     {"DEFINE_GLOBAL", nameOperand},
+	opGetGlobal:        {"GET_GLOBAL", nameOperand},
+	opSetGlobal:        {"SET_GLOBAL", nameOperand},
+	opGetLocal:         {"GET_LOCAL", slotOperand},
+	opSetLocal:         {"SET_LOCAL", slotOperand},
+	opPop:              {"POP", noOperand},
+	opPrint:            {"PRINT", noOperand},
+	opJump:             {"JUMP", jumpOperand},
+	opJumpIfFalse:      {"JUMP_IF_FALSE", jumpOperand},
+	opJumpIfFalseOrPop: {"JUMP_IF_FALSE_OR_POP", jumpOperand},
+	opJumpIfTrueOrPop:  {"JUMP_IF_TRUE_OR_POP", jumpOperand},
+	opNeg:              {"NEG", noOperand},
+	opNot:              {"NOT", noOperand},
+	opAdd:              {"ADD", noOperand},
+	opSub:              {"SUB", noOperand},
+	opMul:              {"MUL", noOperand},
+	opDiv:              {"DIV", noOperand},
+	opMod:              {"MOD", noOperand},
+	opEq:               {"EQ", noOperand},
+	opNe:               {"NE", noOperand},
+	opGt:               {"GT", noOperand},
+	opGe:               {"GE", noOperand},
+	opLt:               {"LT", noOperand},
+	opLe:               {"LE", noOperand},
 }
 
 // operators es el operador del arbol que hace cada instruccion de operador.
@@ -122,6 +131,8 @@ func (b *Bytecode) String() string {
 				fmt.Fprintf(&out, " %s", b.constants[operand])
 			case slotOperand:
 				fmt.Fprintf(&out, " %d", operand)
+			case jumpOperand:
+				fmt.Fprintf(&out, " -> %04d", operand)
 			}
 		}
 		out.WriteString("\n")

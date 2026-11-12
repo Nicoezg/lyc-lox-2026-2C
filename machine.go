@@ -63,6 +63,28 @@ func (m *VirtualMachine) run(b *Bytecode) error {
 		case opPrint:
 			fmt.Println(Stringify(m.pop()))
 
+		case opJump:
+			ip = operand
+
+		case opJumpIfFalse:
+			if !isTruthy(m.pop()) {
+				ip = operand
+			}
+
+		case opJumpIfFalseOrPop:
+			if isTruthy(m.peek()) {
+				m.pop()
+			} else {
+				ip = operand
+			}
+
+		case opJumpIfTrueOrPop:
+			if isTruthy(m.peek()) {
+				ip = operand
+			} else {
+				m.pop()
+			}
+
 		case opNeg, opNot:
 			operator := operators[op]
 			operator.Line = line

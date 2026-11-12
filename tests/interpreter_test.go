@@ -15,7 +15,24 @@ func TestInterpreterSalida(t *testing.T) {
 		{name: "el resto lleva el signo del dividendo", source: "print -7 % 3;", want: "-1"},
 		{name: "or devuelve el operando", source: `print nil or "x";`, want: "x"},
 		{name: "and devuelve el operando", source: "print 1 and nil;", want: "nil"},
+		{name: "and corta sin evaluar la derecha", source: "print false and 1 / 0;", want: "false"},
+		{name: "or corta sin evaluar la derecha", source: "print true or 1 / 0;", want: "true"},
 		{name: "nil es igual a nil", source: "print nil == nil;", want: "true"},
+		{
+			name:   "if y else",
+			source: `if (nil) print "no"; else if (0) print "el cero es verdadero"; else print "no";`,
+			want:   "el cero es verdadero",
+		},
+		{
+			name:   "while",
+			source: "var i = 0; while (i < 3) { print i; i = i + 1; }",
+			want:   "0\n1\n2",
+		},
+		{
+			name:   "for con una local en el cuerpo",
+			source: "for (var i = 0; i < 3; i = i + 1) { var doble = i * 2; print doble; }",
+			want:   "0\n2\n4",
+		},
 		{name: "no convierte tipos al comparar", source: `print "1" == 1;`, want: "false"},
 		{
 			name: "una local tapa a la del bloque padre",
