@@ -150,20 +150,27 @@ func (m *VirtualMachine) run() error {
 
 		case opCall:
 			base := len(m.stack) - 1 - operand
-			closure, ok := m.stack[base].(*bytecodeClosure)
-			if !ok {
-				return &RuntimeError{Line: line, Msg: "solo se pueden llamar funciones y clases: " + describe(m.stack[base])}
+			switch callee := m.stack[base].(type) {
+			case *bytecodeClosure:
+				function := callee.function
+				if operand != function.arity {
+					return arityError(line, function, function.arity, operand)
+				}
+				if len(m.frames) == maxFrames {
+					return &RuntimeError{Line: line, Msg: "demasiadas llamadas anidadas"}
+				}
+				frame = &callFrame{bytecode: function.bytecode, upvalues: callee.upvalues, base: base}
+				m.frames = append(m.frames, frame)
+
+			case *bytecodeClass:
+				if operand != 0 {
+					return arityError(line, callee, 0, operand)
+				}
+				m.stack[base] = &bytecodeInstance{class: callee, fields: map[string]any{}}
+
+			default:
+				return &RuntimeError{Line: line, Msg: "solo se pueden llamar funciones y clases: " + describe(callee)}
 			}
-			function := closure.function
-			if operand != function.arity {
-				return &RuntimeError{Line: line, Msg: fmt.Sprintf("%v espera %s y recibió %d",
-					function, pluralArguments(function.arity), operand)}
-			}
-			if len(m.frames) == maxFrames {
-				return &RuntimeError{Line: line, Msg: "demasiadas llamadas anidadas"}
-			}
-			frame = &callFrame{bytecode: function.bytecode, upvalues: closure.upvalues, base: base}
-			m.frames = append(m.frames, frame)
 
 		case opReturn:
 			result := m.pop()
@@ -172,6 +179,31 @@ func (m *VirtualMachine) run() error {
 			m.frames = m.frames[:len(m.frames)-1]
 			frame = m.frames[len(m.frames)-1]
 			m.push(result)
+
+		case opClass:
+			m.push(&bytecodeClass{name: b.constants[operand].(string)})
+
+		case opGetProperty:
+			name := b.constants[operand].(string)
+			instance, ok := m.peek().(*bytecodeInstance)
+			if !ok {
+				return &RuntimeError{Line: line, Msg: "solo las instancias tienen propiedades: " + describe(m.peek())}
+			}
+			value, ok := instance.fields[name]
+			if !ok {
+				return &RuntimeError{Line: line, Msg: "propiedad no definida: " + name}
+			}
+			m.stack[len(m.stack)-1] = value
+
+		case opSetProperty:
+			value := m.pop()
+			object := m.pop()
+			instance, ok := object.(*bytecodeInstance)
+			if !ok {
+				return &RuntimeError{Line: line, Msg: "solo las instancias tienen campos: " + describe(object)}
+			}
+			instance.fields[b.constants[operand].(string)] = value
+			m.push(value)
 
 		case opNeg, opNot:
 			operator := operators[op]
@@ -240,6 +272,10 @@ func (m *VirtualMachine) closeUpvalues(from int) {
 		last.closed = true
 		m.openUpvalues = m.openUpvalues[:len(m.openUpvalues)-1]
 	}
+}
+
+func arityError(line int, callee fmt.Stringer, arity, got int) *RuntimeError {
+	return &RuntimeError{Line: line, Msg: fmt.Sprintf("%v espera %s y recibió %d", callee, pluralArguments(arity), got)}
 }
 
 func undefinedVariable(line int, name string) *RuntimeError {

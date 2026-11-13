@@ -166,6 +166,23 @@ upvalue 0 = upvalue 0
 0004 CONST nil
 0007 RETURN`,
 		},
+		{
+			name:   "las propiedades se leen y se asignan por nombre sobre la instancia",
+			source: "class A {} var a = A(); a.x = 1; print a.x;",
+			want: `
+0000 CLASS A
+0003 DEFINE_GLOBAL A
+0006 GET_GLOBAL A
+0009 CALL 0
+0012 DEFINE_GLOBAL a
+0015 GET_GLOBAL a
+0018 CONST 1
+0021 SET_PROPERTY x
+0024 POP
+0025 GET_GLOBAL a
+0028 GET_PROPERTY x
+0031 PRINT`,
+		},
 	}
 
 	for _, test := range tests {

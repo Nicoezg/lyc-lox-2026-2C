@@ -143,6 +143,19 @@ func (c *compiler) statement(statement Stmt) {
 		c.emitOperand(opJump, start)
 		c.patchJump(exit)
 
+	case *ClassStmt:
+		c.line = node.Name.Line
+		if node.Superclass != nil {
+			c.fail("%s herencia", notYetCompiled)
+			break
+		}
+		if len(node.Methods) > 0 {
+			c.fail("%s métodos", notYetCompiled)
+			break
+		}
+		c.emitOperand(opClass, c.constant(node.Name.Lexeme))
+		c.define(node.Name.Lexeme)
+
 	default:
 		c.fail("%s %T", notYetCompiled, statement)
 	}
@@ -198,6 +211,17 @@ func (c *compiler) expression(expr Expr) {
 		end := c.emitJump(op)
 		c.expression(node.Right)
 		c.patchJump(end)
+
+	case *GetExpr:
+		c.expression(node.Object)
+		c.line = node.Name.Line
+		c.emitOperand(opGetProperty, c.constant(node.Name.Lexeme))
+
+	case *SetExpr:
+		c.expression(node.Object)
+		c.expression(node.Value)
+		c.line = node.Name.Line
+		c.emitOperand(opSetProperty, c.constant(node.Name.Lexeme))
 
 	default:
 		c.fail("%s %T", notYetCompiled, expr)

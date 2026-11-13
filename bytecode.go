@@ -26,6 +26,9 @@ const (
 	opClosure
 	opCall
 	opReturn
+	opClass
+	opGetProperty
+	opSetProperty
 	opNeg
 	opNot
 	opAdd
@@ -77,6 +80,9 @@ var instructions = [...]struct {
 	opClosure:          {"CLOSURE", constantOperand},
 	opCall:             {"CALL", numberOperand},
 	opReturn:           {"RETURN", noOperand},
+	opClass:            {"CLASS", nameOperand},
+	opGetProperty:      {"GET_PROPERTY", nameOperand},
+	opSetProperty:      {"SET_PROPERTY", nameOperand},
 	opNeg:              {"NEG", noOperand},
 	opNot:              {"NOT", noOperand},
 	opAdd:              {"ADD", noOperand},
@@ -198,4 +204,22 @@ type upvalue struct {
 	slot   int
 	closed bool
 	value  any
+}
+
+type bytecodeClass struct {
+	name string
+}
+
+func (c *bytecodeClass) String() string {
+	return fmt.Sprintf("<class %s>", c.name)
+}
+
+// Dos instancias solo son iguales si son la misma, se comparan los punteros
+type bytecodeInstance struct {
+	class  *bytecodeClass
+	fields map[string]any
+}
+
+func (i *bytecodeInstance) String() string {
+	return fmt.Sprintf("<%s instance>", i.class.name)
 }
