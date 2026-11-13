@@ -152,15 +152,15 @@ func (m *VirtualMachine) run() error {
 			base := len(m.stack) - 1 - operand
 			switch callee := m.stack[base].(type) {
 			case *bytecodeClosure:
-				function := callee.function
-				if operand != function.arity {
-					return arityError(line, function, function.arity, operand)
+				if err := m.call(callee, base, operand, line); err != nil {
+					return err
 				}
-				if len(m.frames) == maxFrames {
-					return &RuntimeError{Line: line, Msg: "demasiadas llamadas anidadas"}
+
+			case *bytecodeBoundMethod:
+				m.stack[base] = callee.receiver
+				if err := m.call(callee.method, base, operand, line); err != nil {
+					return err
 				}
-				frame = &callFrame{bytecode: function.bytecode, upvalues: callee.upvalues, base: base}
-				m.frames = append(m.frames, frame)
 
 			case *bytecodeClass:
 				if operand != 0 {
@@ -171,6 +171,7 @@ func (m *VirtualMachine) run() error {
 			default:
 				return &RuntimeError{Line: line, Msg: "solo se pueden llamar funciones y clases: " + describe(callee)}
 			}
+			frame = m.frames[len(m.frames)-1]
 
 		case opReturn:
 			result := m.pop()
@@ -181,7 +182,11 @@ func (m *VirtualMachine) run() error {
 			m.push(result)
 
 		case opClass:
-			m.push(&bytecodeClass{name: b.constants[operand].(string)})
+			m.push(&bytecodeClass{name: b.constants[operand].(string), methods: map[string]*bytecodeClosure{}})
+
+		case opMethod:
+			method := m.pop().(*bytecodeClosure)
+			m.peek().(*bytecodeClass).methods[b.constants[operand].(string)] = method
 
 		case opGetProperty:
 			name := b.constants[operand].(string)
@@ -189,11 +194,16 @@ func (m *VirtualMachine) run() error {
 			if !ok {
 				return &RuntimeError{Line: line, Msg: "solo las instancias tienen propiedades: " + describe(m.peek())}
 			}
-			value, ok := instance.fields[name]
+			// un campo tapa a un metodo con el mismo nombre
+			if value, ok := instance.fields[name]; ok {
+				m.stack[len(m.stack)-1] = value
+				break
+			}
+			method, ok := instance.class.methods[name]
 			if !ok {
 				return &RuntimeError{Line: line, Msg: "propiedad no definida: " + name}
 			}
-			m.stack[len(m.stack)-1] = value
+			m.stack[len(m.stack)-1] = &bytecodeBoundMethod{receiver: instance, method: method}
 
 		case opSetProperty:
 			value := m.pop()
@@ -272,6 +282,20 @@ func (m *VirtualMachine) closeUpvalues(from int) {
 		last.closed = true
 		m.openUpvalues = m.openUpvalues[:len(m.openUpvalues)-1]
 	}
+}
+
+// call abre el frame de una closure. En base ya esta lo que va al slot 0, la
+// closure misma o la instancia si es un metodo.
+func (m *VirtualMachine) call(closure *bytecodeClosure, base, argCount, line int) error {
+	function := closure.function
+	if argCount != function.arity {
+		return arityError(line, function, function.arity, argCount)
+	}
+	if len(m.frames) == maxFrames {
+		return &RuntimeError{Line: line, Msg: "demasiadas llamadas anidadas"}
+	}
+	m.frames = append(m.frames, &callFrame{bytecode: function.bytecode, upvalues: closure.upvalues, base: base})
+	return nil
 }
 
 func arityError(line int, callee fmt.Stringer, arity, got int) *RuntimeError {

@@ -27,6 +27,7 @@ const (
 	opCall
 	opReturn
 	opClass
+	opMethod
 	opGetProperty
 	opSetProperty
 	opNeg
@@ -81,6 +82,7 @@ var instructions = [...]struct {
 	opCall:             {"CALL", numberOperand},
 	opReturn:           {"RETURN", noOperand},
 	opClass:            {"CLASS", nameOperand},
+	opMethod:           {"METHOD", nameOperand},
 	opGetProperty:      {"GET_PROPERTY", nameOperand},
 	opSetProperty:      {"SET_PROPERTY", nameOperand},
 	opNeg:              {"NEG", noOperand},
@@ -207,7 +209,8 @@ type upvalue struct {
 }
 
 type bytecodeClass struct {
-	name string
+	name    string
+	methods map[string]*bytecodeClosure
 }
 
 func (c *bytecodeClass) String() string {
@@ -222,4 +225,13 @@ type bytecodeInstance struct {
 
 func (i *bytecodeInstance) String() string {
 	return fmt.Sprintf("<%s instance>", i.class.name)
+}
+
+type bytecodeBoundMethod struct {
+	receiver *bytecodeInstance
+	method   *bytecodeClosure
+}
+
+func (b *bytecodeBoundMethod) String() string {
+	return b.method.String()
 }

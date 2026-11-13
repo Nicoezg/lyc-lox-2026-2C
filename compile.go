@@ -149,12 +149,24 @@ func (c *compiler) statement(statement Stmt) {
 			c.fail("%s herencia", notYetCompiled)
 			break
 		}
-		if len(node.Methods) > 0 {
-			c.fail("%s métodos", notYetCompiled)
-			break
+		for _, method := range node.Methods {
+			if method.Name.Lexeme == "init" {
+				c.fail("%s init", notYetCompiled)
+			}
 		}
 		c.emitOperand(opClass, c.constant(node.Name.Lexeme))
 		c.define(node.Name.Lexeme)
+		if len(node.Methods) == 0 {
+			break
+		}
+		// METHOD agrega cada metodo a la clase que esta arriba de la pila
+		c.variable(node.Name.Lexeme, opGetLocal, opGetUpvalue, opGetGlobal)
+		for _, method := range node.Methods {
+			c.line = method.Name.Line
+			c.emitOperand(opClosure, c.constant(c.function(method, "this")))
+			c.emitOperand(opMethod, c.constant(method.Name.Lexeme))
+		}
+		c.emit(opPop)
 
 	default:
 		c.fail("%s %T", notYetCompiled, statement)
@@ -217,6 +229,10 @@ func (c *compiler) expression(expr Expr) {
 		c.line = node.Name.Line
 		c.emitOperand(opGetProperty, c.constant(node.Name.Lexeme))
 
+	case *ThisExpr:
+		c.line = node.Keyword.Line
+		c.variable("this", opGetLocal, opGetUpvalue, opGetGlobal)
+
 	case *SetExpr:
 		c.expression(node.Object)
 		c.expression(node.Value)
@@ -276,12 +292,15 @@ func (c *compiler) addUpvalue(ref upvalueRef) int {
 
 // closure deja en la pila la funcion junto con las variables que captura
 func (c *compiler) closure(node *FunctionStmt) {
-	c.emitOperand(opClosure, c.constant(c.function(node)))
+	c.emitOperand(opClosure, c.constant(c.function(node, "")))
 }
 
-func (c *compiler) function(node *FunctionStmt) *bytecodeFunction {
+// function compila el cuerpo aparte. receiver es el nombre del slot 0. En un
+// metodo es "this", asi this se lee como cualquier local. En una funcion no
+// tiene nombre y no se puede usar.
+func (c *compiler) function(node *FunctionStmt, receiver string) *bytecodeFunction {
 	inner := &compiler{enclosing: c, bytecode: &Bytecode{}, line: node.Name.Line, depth: 1}
-	inner.locals = append(inner.locals, local{depth: 1})
+	inner.locals = append(inner.locals, local{name: receiver, depth: 1})
 	for _, param := range node.Params {
 		inner.locals = append(inner.locals, local{name: param.Lexeme, depth: 1})
 	}

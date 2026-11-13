@@ -183,6 +183,23 @@ upvalue 0 = upvalue 0
 0028 GET_PROPERTY x
 0031 PRINT`,
 		},
+		{
+			name:   "los metodos se agregan a la clase y this es el slot 0",
+			source: "class A { m() { return this; } }",
+			want: `
+0000 CLASS A
+0003 DEFINE_GLOBAL A
+0006 GET_GLOBAL A
+0009 CLOSURE <fn m>
+0012 METHOD m
+0015 POP
+
+<fn m>
+0000 GET_LOCAL 0
+0003 RETURN
+0004 CONST nil
+0007 RETURN`,
+		},
 	}
 
 	for _, test := range tests {
