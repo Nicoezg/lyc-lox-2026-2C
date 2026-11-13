@@ -110,6 +110,26 @@ func TestBytecodeListado(t *testing.T) {
 0012 CONST "x"
 0015 PRINT`,
 		},
+		{
+			name:   "cada funcion tiene su propio bytecode, con los parametros desde el slot 1",
+			source: "fun suma(a, b) { return a + b; } print suma(1, 2);",
+			want: `
+0000 CONST <fn suma>
+0003 DEFINE_GLOBAL suma
+0006 GET_GLOBAL suma
+0009 CONST 1
+0012 CONST 2
+0015 CALL 2
+0018 PRINT
+
+<fn suma>
+0000 GET_LOCAL 1
+0003 GET_LOCAL 2
+0006 ADD
+0007 RETURN
+0008 CONST nil
+0011 RETURN`,
+		},
 	}
 
 	for _, test := range tests {
@@ -136,5 +156,11 @@ func TestBytecodeSaltoDemasiadoLargo(t *testing.T) {
 	source := "{ var a; if (true) {" + strings.Repeat(" a;", 20000) + " } }"
 	if got := run(t, source, "--vm"); got.exit != exitData {
 		t.Errorf("golox salió con %d, se esperaba %d", got.exit, exitData)
+	}
+}
+
+func TestBytecodeRecursionInfinita(t *testing.T) {
+	if got := run(t, "fun f() { f(); } f();", "--vm"); got.exit != exitRuntime {
+		t.Errorf("golox salió con %d, se esperaba %d", got.exit, exitRuntime)
 	}
 }

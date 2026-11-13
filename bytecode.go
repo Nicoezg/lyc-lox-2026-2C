@@ -20,6 +20,8 @@ const (
 	opJumpIfFalse
 	opJumpIfFalseOrPop
 	opJumpIfTrueOrPop
+	opCall
+	opReturn
 	opNeg
 	opNot
 	opAdd
@@ -43,7 +45,7 @@ const (
 	noOperand operandKind = iota
 	constantOperand
 	nameOperand
-	slotOperand
+	numberOperand
 	jumpOperand
 )
 
@@ -57,14 +59,16 @@ var instructions = [...]struct {
 	opDefineGlobal:     {"DEFINE_GLOBAL", nameOperand},
 	opGetGlobal:        {"GET_GLOBAL", nameOperand},
 	opSetGlobal:        {"SET_GLOBAL", nameOperand},
-	opGetLocal:         {"GET_LOCAL", slotOperand},
-	opSetLocal:         {"SET_LOCAL", slotOperand},
+	opGetLocal:         {"GET_LOCAL", numberOperand},
+	opSetLocal:         {"SET_LOCAL", numberOperand},
 	opPop:              {"POP", noOperand},
 	opPrint:            {"PRINT", noOperand},
 	opJump:             {"JUMP", jumpOperand},
 	opJumpIfFalse:      {"JUMP_IF_FALSE", jumpOperand},
 	opJumpIfFalseOrPop: {"JUMP_IF_FALSE_OR_POP", jumpOperand},
 	opJumpIfTrueOrPop:  {"JUMP_IF_TRUE_OR_POP", jumpOperand},
+	opCall:             {"CALL", numberOperand},
+	opReturn:           {"RETURN", noOperand},
 	opNeg:              {"NEG", noOperand},
 	opNot:              {"NOT", noOperand},
 	opAdd:              {"ADD", noOperand},
@@ -129,7 +133,7 @@ func (b *Bytecode) String() string {
 				fmt.Fprintf(&out, " %s", describe(b.constants[operand]))
 			case nameOperand:
 				fmt.Fprintf(&out, " %s", b.constants[operand])
-			case slotOperand:
+			case numberOperand:
 				fmt.Fprintf(&out, " %d", operand)
 			case jumpOperand:
 				fmt.Fprintf(&out, " -> %04d", operand)
@@ -137,5 +141,21 @@ func (b *Bytecode) String() string {
 		}
 		out.WriteString("\n")
 	}
+
+	for _, constant := range b.constants {
+		if function, ok := constant.(*bytecodeFunction); ok {
+			fmt.Fprintf(&out, "\n%v\n%v", function, function.bytecode)
+		}
+	}
 	return out.String()
+}
+
+type bytecodeFunction struct {
+	name     string
+	arity    int
+	bytecode *Bytecode
+}
+
+func (f *bytecodeFunction) String() string {
+	return fmt.Sprintf("<fn %s>", f.name)
 }
