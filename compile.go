@@ -39,6 +39,9 @@ var binaryOpcodes = func() map[TokenType]opcode {
 // es la cantidad de bloques abiertos. depth 0 una variable es global.
 //
 // enclosing es el compiler de la funcion (o el programa) donde esta declarada
+//
+// upvalues son las variables de funciones de afuera que usa esta funcion. La
+// posicion de cada una es su indice en GET_UPVALUE y SET_UPVALUE.
 type compiler struct {
 	enclosing *compiler
 	bytecode  *Bytecode
@@ -46,11 +49,13 @@ type compiler struct {
 	err       error
 	locals    []local
 	depth     int
+	upvalues  []upvalueRef
 }
 
 type local struct {
-	name  string
-	depth int
+	name     string
+	depth    int
+	captured bool
 }
 
 // Compile pasa un programa ya resuelto a bytecode.
@@ -84,14 +89,14 @@ func (c *compiler) statement(statement Stmt) {
 	case *FunctionStmt:
 		c.line = node.Name.Line
 		if c.depth == 0 {
-			c.emitConstant(c.function(node))
+			c.closure(node)
 			c.define(node.Name.Lexeme)
 			break
 		}
 		// se anota antes de compilar el cuerpo, asi la funcion se
 		// puede llamar a si misma
 		c.define(node.Name.Lexeme)
-		c.emitConstant(c.function(node))
+		c.closure(node)
 
 	case *ReturnStmt:
 		if node.Value != nil {
@@ -109,8 +114,12 @@ func (c *compiler) statement(statement Stmt) {
 		}
 		c.depth--
 		for len(c.locals) > 0 && c.locals[len(c.locals)-1].depth > c.depth {
+			if c.locals[len(c.locals)-1].captured {
+				c.emit(opCloseUpvalue)
+			} else {
+				c.emit(opPop)
+			}
 			c.locals = c.locals[:len(c.locals)-1]
-			c.emit(opPop)
 		}
 
 	case *IfStmt:
@@ -164,12 +173,12 @@ func (c *compiler) expression(expr Expr) {
 
 	case *VariableExpr:
 		c.line = node.Name.Line
-		c.variable(node.Name.Lexeme, opGetLocal, opGetGlobal)
+		c.variable(node.Name.Lexeme, opGetLocal, opGetUpvalue, opGetGlobal)
 
 	case *AssignExpr:
 		c.expression(node.Value)
 		c.line = node.Name.Line
-		c.variable(node.Name.Lexeme, opSetLocal, opSetGlobal)
+		c.variable(node.Name.Lexeme, opSetLocal, opSetUpvalue, opSetGlobal)
 
 	case *CallExpr:
 		c.expression(node.Callee)
@@ -204,18 +213,46 @@ func (c *compiler) define(name string) {
 	}
 }
 
-func (c *compiler) variable(name string, local, global opcode) {
+func (c *compiler) variable(name string, local, upvalue, global opcode) {
 	if slot, ok := c.slot(name); ok {
 		c.emitOperand(local, slot)
 		return
 	}
-	for outer := c.enclosing; outer != nil; outer = outer.enclosing {
-		if _, ok := outer.slot(name); ok {
-			c.fail("%s closures", notYetCompiled)
-			return
-		}
+	if index, ok := c.upvalue(name); ok {
+		c.emitOperand(upvalue, index)
+		return
 	}
 	c.emitOperand(global, c.constant(name))
+}
+
+// busca la variable en las funciones de afuera
+func (c *compiler) upvalue(name string) (int, bool) {
+	if c.enclosing == nil {
+		return 0, false
+	}
+	if slot, ok := c.enclosing.slot(name); ok {
+		c.enclosing.locals[slot].captured = true
+		return c.addUpvalue(upvalueRef{index: slot, isLocal: true}), true
+	}
+	if index, ok := c.enclosing.upvalue(name); ok {
+		return c.addUpvalue(upvalueRef{index: index}), true
+	}
+	return 0, false
+}
+
+func (c *compiler) addUpvalue(ref upvalueRef) int {
+	for i, existing := range c.upvalues {
+		if existing == ref {
+			return i
+		}
+	}
+	c.upvalues = append(c.upvalues, ref)
+	return len(c.upvalues) - 1
+}
+
+// closure deja en la pila la funcion junto con las variables que captura
+func (c *compiler) closure(node *FunctionStmt) {
+	c.emitOperand(opClosure, c.constant(c.function(node)))
 }
 
 func (c *compiler) function(node *FunctionStmt) *bytecodeFunction {
@@ -234,7 +271,12 @@ func (c *compiler) function(node *FunctionStmt) *bytecodeFunction {
 	if c.err == nil {
 		c.err = inner.err
 	}
-	return &bytecodeFunction{name: node.Name.Lexeme, arity: len(node.Params), bytecode: inner.bytecode}
+	return &bytecodeFunction{
+		name:     node.Name.Lexeme,
+		arity:    len(node.Params),
+		bytecode: inner.bytecode,
+		upvalues: inner.upvalues,
+	}
 }
 
 // slot busca la local mas cercana con ese nombre. Si no hay ninguna, la

@@ -1,21 +1,29 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // uantas llamadas puede haber abiertas a la vez
 const maxFrames = 100000
 
+// openUpvalues son los upvalues que todavia apuntan a la pila, ordenados por
+// slot. Dos closures que capturan la misma variable comparten el upvalue.
 type VirtualMachine struct {
-	stack   []any
-	frames  []*callFrame
-	globals map[string]any
+	stack        []any
+	frames       []*callFrame
+	globals      map[string]any
+	openUpvalues []*upvalue
 }
 
 // llamada en curso. que bytecode esta corriendo, por donde va
 // y donde empiezan sus slots en la pila. En base esta la funcion que se llamo,
-// y despues sus argumentos y sus locales
+// y despues sus argumentos y sus locales. upvalues son los de la closure que
+// se llamo.
 type callFrame struct {
 	bytecode *Bytecode
+	upvalues []*upvalue
 	ip       int
 	base     int
 }
@@ -27,6 +35,9 @@ func NewVirtualMachine() *VirtualMachine {
 func (m *VirtualMachine) Run(bytecode *Bytecode) error {
 	m.frames = append(m.frames, &callFrame{bytecode: bytecode})
 	err := m.run()
+	// si corto por un error quedan locales capturadas en la pila. En el REPL
+	// una closure guardada en una global las puede seguir usando
+	m.closeUpvalues(0)
 	m.stack = m.stack[:0]
 	m.frames = m.frames[:0]
 	return err
@@ -77,6 +88,26 @@ func (m *VirtualMachine) run() error {
 		case opSetLocal:
 			m.stack[frame.base+operand] = m.peek()
 
+		case opGetUpvalue:
+			captured := frame.upvalues[operand]
+			if captured.closed {
+				m.push(captured.value)
+			} else {
+				m.push(m.stack[captured.slot])
+			}
+
+		case opSetUpvalue:
+			captured := frame.upvalues[operand]
+			if captured.closed {
+				captured.value = m.peek()
+			} else {
+				m.stack[captured.slot] = m.peek()
+			}
+
+		case opCloseUpvalue:
+			m.closeUpvalues(len(m.stack) - 1)
+			m.pop()
+
 		case opPop:
 			m.pop()
 
@@ -105,12 +136,25 @@ func (m *VirtualMachine) run() error {
 				m.pop()
 			}
 
+		case opClosure:
+			function := b.constants[operand].(*bytecodeFunction)
+			closure := &bytecodeClosure{function: function, upvalues: make([]*upvalue, len(function.upvalues))}
+			for i, ref := range function.upvalues {
+				if ref.isLocal {
+					closure.upvalues[i] = m.captureUpvalue(frame.base + ref.index)
+				} else {
+					closure.upvalues[i] = frame.upvalues[ref.index]
+				}
+			}
+			m.push(closure)
+
 		case opCall:
 			base := len(m.stack) - 1 - operand
-			function, ok := m.stack[base].(*bytecodeFunction)
+			closure, ok := m.stack[base].(*bytecodeClosure)
 			if !ok {
 				return &RuntimeError{Line: line, Msg: "solo se pueden llamar funciones y clases: " + describe(m.stack[base])}
 			}
+			function := closure.function
 			if operand != function.arity {
 				return &RuntimeError{Line: line, Msg: fmt.Sprintf("%v espera %s y recibió %d",
 					function, pluralArguments(function.arity), operand)}
@@ -118,11 +162,12 @@ func (m *VirtualMachine) run() error {
 			if len(m.frames) == maxFrames {
 				return &RuntimeError{Line: line, Msg: "demasiadas llamadas anidadas"}
 			}
-			frame = &callFrame{bytecode: function.bytecode, base: base}
+			frame = &callFrame{bytecode: function.bytecode, upvalues: closure.upvalues, base: base}
 			m.frames = append(m.frames, frame)
 
 		case opReturn:
 			result := m.pop()
+			m.closeUpvalues(frame.base)
 			m.stack = m.stack[:frame.base]
 			m.frames = m.frames[:len(m.frames)-1]
 			frame = m.frames[len(m.frames)-1]
@@ -166,6 +211,35 @@ func (m *VirtualMachine) pop() any {
 
 func (m *VirtualMachine) peek() any {
 	return m.stack[len(m.stack)-1]
+}
+
+// devuelve el upvalue abierto de ese slot, o crea uno si
+// nadie lo capturo todavia.
+func (m *VirtualMachine) captureUpvalue(slot int) *upvalue {
+	i := len(m.openUpvalues)
+	for i > 0 && m.openUpvalues[i-1].slot >= slot {
+		if m.openUpvalues[i-1].slot == slot {
+			return m.openUpvalues[i-1]
+		}
+		i--
+	}
+	created := &upvalue{slot: slot}
+	m.openUpvalues = slices.Insert(m.openUpvalues, i, created)
+	return created
+}
+
+// cierra los upvalues de from para arriba en la pila. Se
+// llevan el valor que tenia la variable
+func (m *VirtualMachine) closeUpvalues(from int) {
+	for len(m.openUpvalues) > 0 {
+		last := m.openUpvalues[len(m.openUpvalues)-1]
+		if last.slot < from {
+			return
+		}
+		last.value = m.stack[last.slot]
+		last.closed = true
+		m.openUpvalues = m.openUpvalues[:len(m.openUpvalues)-1]
+	}
 }
 
 func undefinedVariable(line int, name string) *RuntimeError {

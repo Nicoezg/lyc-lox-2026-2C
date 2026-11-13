@@ -114,7 +114,7 @@ func TestBytecodeListado(t *testing.T) {
 			name:   "cada funcion tiene su propio bytecode, con los parametros desde el slot 1",
 			source: "fun suma(a, b) { return a + b; } print suma(1, 2);",
 			want: `
-0000 CONST <fn suma>
+0000 CLOSURE <fn suma>
 0003 DEFINE_GLOBAL suma
 0006 GET_GLOBAL suma
 0009 CONST 1
@@ -129,6 +129,42 @@ func TestBytecodeListado(t *testing.T) {
 0007 RETURN
 0008 CONST nil
 0011 RETURN`,
+		},
+		{
+			name: "una variable capturada se lee por upvalue y se cierra al terminar su bloque",
+			source: `
+				fun f() {
+					{
+						var a = 1;
+						fun g() { fun h() { return a; } return h; }
+					}
+				}`,
+			want: `
+0000 CLOSURE <fn f>
+0003 DEFINE_GLOBAL f
+
+<fn f>
+0000 CONST 1
+0003 CLOSURE <fn g>
+0006 POP
+0007 CLOSE_UPVALUE
+0008 CONST nil
+0011 RETURN
+
+<fn g>
+upvalue 0 = local 1
+0000 CLOSURE <fn h>
+0003 GET_LOCAL 1
+0006 RETURN
+0007 CONST nil
+0010 RETURN
+
+<fn h>
+upvalue 0 = upvalue 0
+0000 GET_UPVALUE 0
+0003 RETURN
+0004 CONST nil
+0007 RETURN`,
 		},
 	}
 

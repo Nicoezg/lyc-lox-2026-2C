@@ -14,12 +14,16 @@ const (
 	opSetGlobal
 	opGetLocal
 	opSetLocal
+	opGetUpvalue
+	opSetUpvalue
+	opCloseUpvalue
 	opPop
 	opPrint
 	opJump
 	opJumpIfFalse
 	opJumpIfFalseOrPop
 	opJumpIfTrueOrPop
+	opClosure
 	opCall
 	opReturn
 	opNeg
@@ -61,12 +65,16 @@ var instructions = [...]struct {
 	opSetGlobal:        {"SET_GLOBAL", nameOperand},
 	opGetLocal:         {"GET_LOCAL", numberOperand},
 	opSetLocal:         {"SET_LOCAL", numberOperand},
+	opGetUpvalue:       {"GET_UPVALUE", numberOperand},
+	opSetUpvalue:       {"SET_UPVALUE", numberOperand},
+	opCloseUpvalue:     {"CLOSE_UPVALUE", noOperand},
 	opPop:              {"POP", noOperand},
 	opPrint:            {"PRINT", noOperand},
 	opJump:             {"JUMP", jumpOperand},
 	opJumpIfFalse:      {"JUMP_IF_FALSE", jumpOperand},
 	opJumpIfFalseOrPop: {"JUMP_IF_FALSE_OR_POP", jumpOperand},
 	opJumpIfTrueOrPop:  {"JUMP_IF_TRUE_OR_POP", jumpOperand},
+	opClosure:          {"CLOSURE", constantOperand},
 	opCall:             {"CALL", numberOperand},
 	opReturn:           {"RETURN", noOperand},
 	opNeg:              {"NEG", noOperand},
@@ -144,7 +152,15 @@ func (b *Bytecode) String() string {
 
 	for _, constant := range b.constants {
 		if function, ok := constant.(*bytecodeFunction); ok {
-			fmt.Fprintf(&out, "\n%v\n%v", function, function.bytecode)
+			fmt.Fprintf(&out, "\n%v\n", function)
+			for i, captured := range function.upvalues {
+				source := "local"
+				if !captured.isLocal {
+					source = "upvalue"
+				}
+				fmt.Fprintf(&out, "upvalue %d = %s %d\n", i, source, captured.index)
+			}
+			fmt.Fprint(&out, function.bytecode)
 		}
 	}
 	return out.String()
@@ -154,8 +170,32 @@ type bytecodeFunction struct {
 	name     string
 	arity    int
 	bytecode *Bytecode
+	upvalues []upvalueRef
 }
 
 func (f *bytecodeFunction) String() string {
 	return fmt.Sprintf("<fn %s>", f.name)
+}
+
+type upvalueRef struct {
+	index   int
+	isLocal bool
+}
+
+// Es el valor que queda en la pila y que se llama
+type bytecodeClosure struct {
+	function *bytecodeFunction
+	upvalues []*upvalue
+}
+
+func (c *bytecodeClosure) String() string {
+	return c.function.String()
+}
+
+// Mientras su funcion sigue corriendo, vive en la pila, en slot
+// Cuando sale de la pila se cierra y el valor pasa value
+type upvalue struct {
+	slot   int
+	closed bool
+	value  any
 }

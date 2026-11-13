@@ -119,6 +119,65 @@ func TestInterpreterSalida(t *testing.T) {
 				}`,
 			want: "global\nglobal",
 		},
+		{
+			name: "dos closures comparten la variable que capturan",
+			source: `
+				fun par() {
+					var x = 0;
+					fun sumar() { x = x + 1; }
+					fun leer() { return x; }
+					sumar();
+					sumar();
+					return leer;
+				}
+				print par()();`,
+			want: "2",
+		},
+		{
+			name: "una closure captura un parametro",
+			source: `
+				fun sumador(n) { fun sumar(x) { return x + n; } return sumar; }
+				var mas3 = sumador(3);
+				print mas3(4);`,
+			want: "7",
+		},
+		{
+			name: "una closure captura de dos funciones mas afuera",
+			source: `
+				fun afuera() {
+					var x = "afuera";
+					fun medio() { fun adentro() { return x; } return adentro; }
+					return medio;
+				}
+				print afuera()()();`,
+			want: "afuera",
+		},
+		{
+			name: "cada vuelta de un for crea una variable nueva para capturar",
+			source: `
+				var primera;
+				var segunda;
+				for (var i = 0; i < 2; i = i + 1) {
+					var j = i;
+					fun f() { return j; }
+					if (i == 0) primera = f; else segunda = f;
+				}
+				print primera();
+				print segunda();`,
+			want: "0\n1",
+		},
+		{
+			name: "una closure ve los cambios hechos despues de crearla",
+			source: `
+				fun f() {
+					var x = 1;
+					fun leer() { return x; }
+					x = 2;
+					return leer;
+				}
+				print f()();`,
+			want: "2",
+		},
 	}
 
 	for _, test := range tests {
