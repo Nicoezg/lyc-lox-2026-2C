@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -192,9 +193,28 @@ func (m *VirtualMachine) run() error {
 		case opClass:
 			m.push(&bytecodeClass{name: b.constants[operand].(string), methods: map[string]*bytecodeClosure{}})
 
+		case opInherit:
+			subclass := m.pop().(*bytecodeClass)
+			superclass, ok := m.peek().(*bytecodeClass)
+			if !ok {
+				return &RuntimeError{Line: line, Msg: "la superclase tiene que ser una clase: " + b.constants[operand].(string)}
+			}
+			// se copian antes de agregar los propios, asi la subclase los tapa
+			maps.Copy(subclass.methods, superclass.methods)
+
 		case opMethod:
 			method := m.pop().(*bytecodeClosure)
 			m.peek().(*bytecodeClass).methods[b.constants[operand].(string)] = method
+
+		case opGetSuper:
+			name := b.constants[operand].(string)
+			superclass := m.pop().(*bytecodeClass)
+			instance := m.pop().(*bytecodeInstance)
+			method, ok := superclass.methods[name]
+			if !ok {
+				return &RuntimeError{Line: line, Msg: "propiedad no definida: " + name}
+			}
+			m.push(&bytecodeBoundMethod{receiver: instance, method: method})
 
 		case opGetProperty:
 			name := b.constants[operand].(string)

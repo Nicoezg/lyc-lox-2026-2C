@@ -115,15 +115,7 @@ func (c *compiler) statement(statement Stmt) {
 		for _, inner := range node.Statements {
 			c.statement(inner)
 		}
-		c.depth--
-		for len(c.locals) > 0 && c.locals[len(c.locals)-1].depth > c.depth {
-			if c.locals[len(c.locals)-1].captured {
-				c.emit(opCloseUpvalue)
-			} else {
-				c.emit(opPop)
-			}
-			c.locals = c.locals[:len(c.locals)-1]
-		}
+		c.endScope()
 
 	case *IfStmt:
 		c.expression(node.Condition)
@@ -148,23 +140,31 @@ func (c *compiler) statement(statement Stmt) {
 
 	case *ClassStmt:
 		c.line = node.Name.Line
-		if node.Superclass != nil {
-			c.fail("%s herencia", notYetCompiled)
-			break
-		}
 		c.emitOperand(opClass, c.constant(node.Name.Lexeme))
 		c.define(node.Name.Lexeme)
-		if len(node.Methods) == 0 {
-			break
+		if node.Superclass != nil {
+			// la superclase queda como una local super en un scope propio,
+			// asi cada metodo la captura y super no depende de quien herede
+			c.expression(node.Superclass)
+			c.depth++
+			c.define("super")
+			c.variable(node.Name.Lexeme, opGetLocal, opGetUpvalue, opGetGlobal)
+			c.line = node.Superclass.Name.Line
+			c.emitOperand(opInherit, c.constant(node.Superclass.Name.Lexeme))
 		}
-		// METHOD agrega cada metodo a la clase que esta arriba de la pila
-		c.variable(node.Name.Lexeme, opGetLocal, opGetUpvalue, opGetGlobal)
-		for _, method := range node.Methods {
-			c.line = method.Name.Line
-			c.emitOperand(opClosure, c.constant(c.function(method, "this")))
-			c.emitOperand(opMethod, c.constant(method.Name.Lexeme))
+		if len(node.Methods) > 0 {
+			// METHOD agrega cada metodo a la clase que esta arriba de la pila
+			c.variable(node.Name.Lexeme, opGetLocal, opGetUpvalue, opGetGlobal)
+			for _, method := range node.Methods {
+				c.line = method.Name.Line
+				c.emitOperand(opClosure, c.constant(c.function(method, "this")))
+				c.emitOperand(opMethod, c.constant(method.Name.Lexeme))
+			}
+			c.emit(opPop)
 		}
-		c.emit(opPop)
+		if node.Superclass != nil {
+			c.endScope()
+		}
 
 	default:
 		c.fail("%s %T", notYetCompiled, statement)
@@ -230,6 +230,13 @@ func (c *compiler) expression(expr Expr) {
 	case *ThisExpr:
 		c.line = node.Keyword.Line
 		c.variable("this", opGetLocal, opGetUpvalue, opGetGlobal)
+
+	case *SuperExpr:
+		c.line = node.Keyword.Line
+		c.variable("this", opGetLocal, opGetUpvalue, opGetGlobal)
+		c.variable("super", opGetLocal, opGetUpvalue, opGetGlobal)
+		c.line = node.Method.Line
+		c.emitOperand(opGetSuper, c.constant(node.Method.Lexeme))
 
 	case *SetExpr:
 		c.expression(node.Object)
@@ -364,6 +371,20 @@ func (c *compiler) patchJump(at int) {
 	}
 	c.bytecode.code[at] = byte(target >> 8)
 	c.bytecode.code[at+1] = byte(target)
+}
+
+// endScope cierra el bloque abierto y saca sus locales de la pila. Las que
+// capturo alguna closure se cierran en vez de sacarse.
+func (c *compiler) endScope() {
+	c.depth--
+	for len(c.locals) > 0 && c.locals[len(c.locals)-1].depth > c.depth {
+		if c.locals[len(c.locals)-1].captured {
+			c.emit(opCloseUpvalue)
+		} else {
+			c.emit(opPop)
+		}
+		c.locals = c.locals[:len(c.locals)-1]
+	}
 }
 
 // emitEmptyReturn es un return sin valor, o el final del cuerpo. Devuelve nil,

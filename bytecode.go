@@ -27,7 +27,9 @@ const (
 	opCall
 	opReturn
 	opClass
+	opInherit
 	opMethod
+	opGetSuper
 	opGetProperty
 	opSetProperty
 	opNeg
@@ -82,7 +84,9 @@ var instructions = [...]struct {
 	opCall:             {"CALL", numberOperand},
 	opReturn:           {"RETURN", noOperand},
 	opClass:            {"CLASS", nameOperand},
+	opInherit:          {"INHERIT", nameOperand},
 	opMethod:           {"METHOD", nameOperand},
+	opGetSuper:         {"GET_SUPER", nameOperand},
 	opGetProperty:      {"GET_PROPERTY", nameOperand},
 	opSetProperty:      {"SET_PROPERTY", nameOperand},
 	opNeg:              {"NEG", noOperand},

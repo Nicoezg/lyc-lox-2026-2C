@@ -217,6 +217,32 @@ upvalue 0 = upvalue 0
 0004 GET_LOCAL 0
 0007 RETURN`,
 		},
+		{
+			name:   "la superclase queda como una local super que los metodos capturan",
+			source: "class A {} class B < A { m() { return super.m; } }",
+			want: `
+0000 CLASS A
+0003 DEFINE_GLOBAL A
+0006 CLASS B
+0009 DEFINE_GLOBAL B
+0012 GET_GLOBAL A
+0015 GET_GLOBAL B
+0018 INHERIT A
+0021 GET_GLOBAL B
+0024 CLOSURE <fn m>
+0027 METHOD m
+0030 POP
+0031 CLOSE_UPVALUE
+
+<fn m>
+upvalue 0 = local 0
+0000 GET_LOCAL 0
+0003 GET_UPVALUE 0
+0006 GET_SUPER m
+0009 RETURN
+0010 CONST nil
+0013 RETURN`,
+		},
 	}
 
 	for _, test := range tests {
