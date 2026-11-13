@@ -163,10 +163,18 @@ func (m *VirtualMachine) run() error {
 				}
 
 			case *bytecodeClass:
-				if operand != 0 {
+				// la instancia queda en el slot 0, que en init es this
+				m.stack[base] = &bytecodeInstance{class: callee, fields: map[string]any{}}
+				if initializer, ok := callee.methods["init"]; ok {
+					if arity := initializer.function.arity; operand != arity {
+						return arityError(line, callee, arity, operand)
+					}
+					if err := m.call(initializer, base, operand, line); err != nil {
+						return err
+					}
+				} else if operand != 0 {
 					return arityError(line, callee, 0, operand)
 				}
-				m.stack[base] = &bytecodeInstance{class: callee, fields: map[string]any{}}
 
 			default:
 				return &RuntimeError{Line: line, Msg: "solo se pueden llamar funciones y clases: " + describe(callee)}

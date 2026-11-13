@@ -50,6 +50,8 @@ type compiler struct {
 	locals    []local
 	depth     int
 	upvalues  []upvalueRef
+	// en init, salir sin valor devuelve la instancia en vez de nil
+	initializer bool
 }
 
 type local struct {
@@ -99,11 +101,12 @@ func (c *compiler) statement(statement Stmt) {
 		c.closure(node)
 
 	case *ReturnStmt:
-		if node.Value != nil {
-			c.expression(node.Value)
-		} else {
-			c.emitConstant(nil)
+		if node.Value == nil {
+			c.line = node.Keyword.Line
+			c.emitEmptyReturn()
+			break
 		}
+		c.expression(node.Value)
 		c.line = node.Keyword.Line
 		c.emit(opReturn)
 
@@ -148,11 +151,6 @@ func (c *compiler) statement(statement Stmt) {
 		if node.Superclass != nil {
 			c.fail("%s herencia", notYetCompiled)
 			break
-		}
-		for _, method := range node.Methods {
-			if method.Name.Lexeme == "init" {
-				c.fail("%s init", notYetCompiled)
-			}
 		}
 		c.emitOperand(opClass, c.constant(node.Name.Lexeme))
 		c.define(node.Name.Lexeme)
@@ -299,7 +297,13 @@ func (c *compiler) closure(node *FunctionStmt) {
 // metodo es "this", asi this se lee como cualquier local. En una funcion no
 // tiene nombre y no se puede usar.
 func (c *compiler) function(node *FunctionStmt, receiver string) *bytecodeFunction {
-	inner := &compiler{enclosing: c, bytecode: &Bytecode{}, line: node.Name.Line, depth: 1}
+	inner := &compiler{
+		enclosing:   c,
+		bytecode:    &Bytecode{},
+		line:        node.Name.Line,
+		depth:       1,
+		initializer: receiver == "this" && node.Name.Lexeme == "init",
+	}
 	inner.locals = append(inner.locals, local{name: receiver, depth: 1})
 	for _, param := range node.Params {
 		inner.locals = append(inner.locals, local{name: param.Lexeme, depth: 1})
@@ -307,9 +311,7 @@ func (c *compiler) function(node *FunctionStmt, receiver string) *bytecodeFuncti
 	for _, statement := range node.Body {
 		inner.statement(statement)
 	}
-	// si el cuerpo termina sin return, devuelve nil
-	inner.emitConstant(nil)
-	inner.emit(opReturn)
+	inner.emitEmptyReturn()
 
 	if c.err == nil {
 		c.err = inner.err
@@ -362,6 +364,17 @@ func (c *compiler) patchJump(at int) {
 	}
 	c.bytecode.code[at] = byte(target >> 8)
 	c.bytecode.code[at+1] = byte(target)
+}
+
+// emitEmptyReturn es un return sin valor, o el final del cuerpo. Devuelve nil,
+// salvo en init que devuelve this.
+func (c *compiler) emitEmptyReturn() {
+	if c.initializer {
+		c.emitOperand(opGetLocal, 0)
+	} else {
+		c.emitConstant(nil)
+	}
+	c.emit(opReturn)
 }
 
 func (c *compiler) emitConstant(value any) {

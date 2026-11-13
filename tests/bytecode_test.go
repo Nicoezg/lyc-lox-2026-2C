@@ -200,6 +200,23 @@ upvalue 0 = upvalue 0
 0004 CONST nil
 0007 RETURN`,
 		},
+		{
+			name:   "init devuelve this al terminar y en un return vacio",
+			source: "class A { init() { return; } }",
+			want: `
+0000 CLASS A
+0003 DEFINE_GLOBAL A
+0006 GET_GLOBAL A
+0009 CLOSURE <fn init>
+0012 METHOD init
+0015 POP
+
+<fn init>
+0000 GET_LOCAL 0
+0003 RETURN
+0004 GET_LOCAL 0
+0007 RETURN`,
+		},
 	}
 
 	for _, test := range tests {
