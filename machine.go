@@ -27,6 +27,12 @@ type callFrame struct {
 	upvalues []*upvalue
 	ip       int
 	base     int
+	deferred []deferredCall
+}
+
+type deferredCall struct {
+	values []any
+	line   int
 }
 
 func NewVirtualMachine() *VirtualMachine {
@@ -35,7 +41,7 @@ func NewVirtualMachine() *VirtualMachine {
 
 func (m *VirtualMachine) Run(bytecode *Bytecode) error {
 	m.frames = append(m.frames, &callFrame{bytecode: bytecode})
-	err := m.run()
+	err := m.run(0)
 	// si corto por un error quedan locales capturadas en la pila. En el REPL
 	// una closure guardada en una global las puede seguir usando
 	m.closeUpvalues(0)
@@ -44,7 +50,21 @@ func (m *VirtualMachine) Run(bytecode *Bytecode) error {
 	return err
 }
 
-func (m *VirtualMachine) run() error {
+// corre hasta que vuelve la llamada que esta en el frame depth, o hasta
+// que termina el programa
+func (m *VirtualMachine) run(depth int) error {
+	err := m.loop(depth)
+	for err != nil && len(m.frames) > depth {
+		frame := m.frames[len(m.frames)-1]
+		err = m.runDeferred(frame, err)
+		m.closeUpvalues(frame.base)
+		m.stack = m.stack[:frame.base]
+		m.frames = m.frames[:len(m.frames)-1]
+	}
+	return err
+}
+
+func (m *VirtualMachine) loop(depth int) error {
 	frame := m.frames[len(m.frames)-1]
 	for {
 		b := frame.bytecode
@@ -150,45 +170,29 @@ func (m *VirtualMachine) run() error {
 			m.push(closure)
 
 		case opCall:
-			base := len(m.stack) - 1 - operand
-			switch callee := m.stack[base].(type) {
-			case *bytecodeClosure:
-				if err := m.call(callee, base, operand, line); err != nil {
-					return err
-				}
-
-			case *bytecodeBoundMethod:
-				m.stack[base] = callee.receiver
-				if err := m.call(callee.method, base, operand, line); err != nil {
-					return err
-				}
-
-			case *bytecodeClass:
-				// la instancia queda en el slot 0, que en init es this
-				m.stack[base] = &bytecodeInstance{class: callee, fields: map[string]any{}}
-				if initializer, ok := callee.methods["init"]; ok {
-					if arity := initializer.function.arity; operand != arity {
-						return arityError(line, callee, arity, operand)
-					}
-					if err := m.call(initializer, base, operand, line); err != nil {
-						return err
-					}
-				} else if operand != 0 {
-					return arityError(line, callee, 0, operand)
-				}
-
-			default:
-				return &RuntimeError{Line: line, Msg: "solo se pueden llamar funciones y clases: " + describe(callee)}
+			if err := m.invoke(len(m.stack)-1-operand, operand, line); err != nil {
+				return err
 			}
 			frame = m.frames[len(m.frames)-1]
 
+		case opDefer:
+			values := slices.Clone(m.stack[len(m.stack)-1-operand:])
+			m.stack = m.stack[:len(m.stack)-1-operand]
+			frame.deferred = append(frame.deferred, deferredCall{values: values, line: line})
+
 		case opReturn:
 			result := m.pop()
+			if err := m.runDeferred(frame, nil); err != nil {
+				return err
+			}
 			m.closeUpvalues(frame.base)
 			m.stack = m.stack[:frame.base]
 			m.frames = m.frames[:len(m.frames)-1]
-			frame = m.frames[len(m.frames)-1]
 			m.push(result)
+			if len(m.frames) == depth {
+				return nil
+			}
+			frame = m.frames[len(m.frames)-1]
 
 		case opClass:
 			m.push(&bytecodeClass{name: b.constants[operand].(string), methods: map[string]*bytecodeClosure{}})
@@ -310,6 +314,63 @@ func (m *VirtualMachine) closeUpvalues(from int) {
 		last.closed = true
 		m.openUpvalues = m.openUpvalues[:len(m.openUpvalues)-1]
 	}
+}
+
+func (m *VirtualMachine) invoke(base, argCount, line int) error {
+	switch callee := m.stack[base].(type) {
+	case *bytecodeClosure:
+		return m.call(callee, base, argCount, line)
+
+	case *bytecodeBoundMethod:
+		m.stack[base] = callee.receiver
+		return m.call(callee.method, base, argCount, line)
+
+	case *bytecodeClass:
+		m.stack[base] = &bytecodeInstance{class: callee, fields: map[string]any{}}
+		if initializer, ok := callee.methods["init"]; ok {
+			if arity := initializer.function.arity; argCount != arity {
+				return arityError(line, callee, arity, argCount)
+			}
+			return m.call(initializer, base, argCount, line)
+		}
+		if argCount != 0 {
+			return arityError(line, callee, 0, argCount)
+		}
+		return nil
+
+	default:
+		return &RuntimeError{Line: line, Msg: "solo se pueden llamar funciones y clases: " + describe(callee)}
+	}
+}
+
+// corre las llamadas que dejo defer en frame, de la ultima a la
+// primear
+func (m *VirtualMachine) runDeferred(frame *callFrame, err error) error {
+	for len(frame.deferred) > 0 {
+		deferred := frame.deferred[len(frame.deferred)-1]
+		frame.deferred = frame.deferred[:len(frame.deferred)-1]
+		if deferredErr := m.runCall(deferred); deferredErr != nil {
+			err = deferredErr
+		}
+	}
+	return err
+}
+
+func (m *VirtualMachine) runCall(deferred deferredCall) error {
+	depth := len(m.frames)
+	base := len(m.stack)
+	m.stack = append(m.stack, deferred.values...)
+	if err := m.invoke(base, len(deferred.values)-1, deferred.line); err != nil {
+		m.stack = m.stack[:base]
+		return err
+	}
+	if len(m.frames) > depth {
+		if err := m.run(depth); err != nil {
+			return err
+		}
+	}
+	m.stack = m.stack[:base]
+	return nil
 }
 
 // call abre el frame de una closure. En base ya esta lo que va al slot 0, la

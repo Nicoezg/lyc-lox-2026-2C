@@ -97,12 +97,7 @@ func eachBackend(t *testing.T, source string, check func(t *testing.T, got resul
 	t.Helper()
 	for _, backend := range backends {
 		t.Run(backend.name, func(t *testing.T) {
-			got := run(t, source, backend.flags...)
-			// skippeamos si la VM todavía no soporta
-			if strings.Contains(got.stderr, "la VM todavía no soporta") {
-				t.Skip(got.stderr)
-			}
-			check(t, got)
+			check(t, run(t, source, backend.flags...))
 		})
 	}
 }

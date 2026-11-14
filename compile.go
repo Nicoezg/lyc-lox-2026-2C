@@ -14,8 +14,6 @@ func (e *CompileError) Error() string {
 	return fmt.Sprintf("[línea %d] %s", e.Line, e.Msg)
 }
 
-const notYetCompiled = "la VM todavía no soporta"
-
 var binaryOpcodes = func() map[TokenType]opcode {
 	opcodes := map[TokenType]opcode{}
 	for op := opAdd; op <= opLe; op++ {
@@ -110,6 +108,14 @@ func (c *compiler) statement(statement Stmt) {
 		c.line = node.Keyword.Line
 		c.emit(opReturn)
 
+	case *DeferStmt:
+		c.expression(node.Call.Callee)
+		for _, argument := range node.Call.Arguments {
+			c.expression(argument)
+		}
+		c.line = node.Call.Paren.Line
+		c.emitOperand(opDefer, len(node.Call.Arguments))
+
 	case *BlockStmt:
 		c.depth++
 		for _, inner := range node.Statements {
@@ -167,7 +173,7 @@ func (c *compiler) statement(statement Stmt) {
 		}
 
 	default:
-		c.fail("%s %T", notYetCompiled, statement)
+		c.fail("instrucción desconocida: %T", statement)
 	}
 }
 
@@ -245,7 +251,7 @@ func (c *compiler) expression(expr Expr) {
 		c.emitOperand(opSetProperty, c.constant(node.Name.Lexeme))
 
 	default:
-		c.fail("%s %T", notYetCompiled, expr)
+		c.fail("expresión desconocida: %T", expr)
 	}
 }
 

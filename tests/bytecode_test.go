@@ -243,6 +243,20 @@ upvalue 0 = local 0
 0010 CONST nil
 0013 RETURN`,
 		},
+		{
+			name:   "defer evalua la funcion y los argumentos pero guarda la llamada",
+			source: "fun f(g) { defer g(1); }",
+			want: `
+0000 CLOSURE <fn f>
+0003 DEFINE_GLOBAL f
+
+<fn f>
+0000 GET_LOCAL 1
+0003 CONST 1
+0006 DEFER 1
+0009 CONST nil
+0012 RETURN`,
+		},
 	}
 
 	for _, test := range tests {

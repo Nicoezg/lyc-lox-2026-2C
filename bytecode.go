@@ -25,6 +25,7 @@ const (
 	opJumpIfTrueOrPop
 	opClosure
 	opCall
+	opDefer
 	opReturn
 	opClass
 	opInherit
@@ -82,6 +83,7 @@ var instructions = [...]struct {
 	opJumpIfTrueOrPop:  {"JUMP_IF_TRUE_OR_POP", jumpOperand},
 	opClosure:          {"CLOSURE", constantOperand},
 	opCall:             {"CALL", numberOperand},
+	opDefer:            {"DEFER", numberOperand},
 	opReturn:           {"RETURN", noOperand},
 	opClass:            {"CLASS", nameOperand},
 	opInherit:          {"INHERIT", nameOperand},
