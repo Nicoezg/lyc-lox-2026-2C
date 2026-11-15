@@ -9,11 +9,14 @@ import (
 	"strings"
 )
 
-// scanning y parsing cortan el pipeline antes de ejecutar, para poder mirar
-// que produjo cada etapa.
+// scanning, parsing y bytecode cortan el pipeline antes de ejecutar, para
+// poder mirar que produjo cada etapa. vm ejecuta compilando a bytecode en vez
+// de recorrer el arbol.
 var (
 	scanning = flag.Bool("scanning", false, "cortar después del scanner y mostrar los tokens")
 	parsing  = flag.Bool("parsing", false, "cortar después del parser y mostrar el árbol")
+	bytecode = flag.Bool("bytecode", false, "cortar después de compilar y mostrar el bytecode")
+	vm       = flag.Bool("vm", false, "compilar a bytecode y ejecutar en la máquina virtual")
 )
 
 // Codigos de salida al correr un archivo
@@ -33,7 +36,7 @@ func main() {
 	case 1:
 		runFile(flag.Arg(0))
 	default:
-		fmt.Fprintln(os.Stderr, "uso: lox [--scanning | --parsing] [programa.lox]")
+		fmt.Fprintln(os.Stderr, "uso: lox [--scanning | --parsing | --bytecode | --vm] [programa.lox]")
 		os.Exit(exitUsage)
 	}
 }
@@ -46,7 +49,7 @@ func runFile(path string) {
 		os.Exit(exitNoInput)
 	}
 
-	err = run(NewInterpreter(), string(source))
+	err = run(NewInterpreter(), NewVirtualMachine(), string(source))
 	if err == nil {
 		return
 	}
@@ -56,7 +59,8 @@ func runFile(path string) {
 	var scanErr *ScanError
 	var parseErr *ParseError
 	var resolveErr *ResolveError
-	if errors.As(err, &scanErr) || errors.As(err, &parseErr) || errors.As(err, &resolveErr) {
+	var compileErr *CompileError
+	if errors.As(err, &scanErr) || errors.As(err, &parseErr) || errors.As(err, &resolveErr) || errors.As(err, &compileErr) {
 		os.Exit(exitData)
 	}
 	os.Exit(exitRuntime)
@@ -65,6 +69,7 @@ func runFile(path string) {
 // runPrompt es el REPL: ejecuta de a una linea, y un error no corta la sesion.
 func runPrompt() {
 	interpreter := NewInterpreter()
+	machine := NewVirtualMachine()
 	input := bufio.NewScanner(os.Stdin)
 
 	for {
@@ -76,7 +81,7 @@ func runPrompt() {
 			break
 		}
 
-		if err := run(interpreter, input.Text()); err != nil {
+		if err := run(interpreter, machine, input.Text()); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}
@@ -88,8 +93,8 @@ func runPrompt() {
 }
 
 // run lleva un source por el pipeline completo, o hasta donde digan
-// las flags.
-func run(interpreter *Interpreter, source string) error {
+// las flags. Se ejecuta con interpreter o con machine, segun --vm.
+func run(interpreter *Interpreter, machine *VirtualMachine, source string) error {
 	tokens, err := NewScanner(source).Scan()
 	if err != nil {
 		return err
@@ -116,7 +121,21 @@ func run(interpreter *Interpreter, source string) error {
 		return err
 	}
 
-	return interpreter.Interpret(statements)
+	if !*vm && !*bytecode {
+		return interpreter.Interpret(statements)
+	}
+
+	compiled, err := Compile(statements)
+	if err != nil {
+		return err
+	}
+
+	if *bytecode {
+		fmt.Print(compiled)
+		return nil
+	}
+
+	return machine.Run(compiled)
 }
 
 func printTokens(tokens []Token) {

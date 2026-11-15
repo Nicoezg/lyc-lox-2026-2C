@@ -18,7 +18,7 @@ fi
 
 for prog in *.lox; do
   echo "== $prog"
-  for interpreter in ./golox plox/.venv/bin/plox craftinginterpreters/build/clox; do
+  for interpreter in ./golox "./golox --vm" plox/.venv/bin/plox craftinginterpreters/build/clox; do
     echo -n "$(basename "$interpreter"): "
     time $interpreter "$prog" >/dev/null
   done

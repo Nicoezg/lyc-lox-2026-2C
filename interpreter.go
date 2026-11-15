@@ -335,12 +335,16 @@ func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return unaryOperation(node.Operator, right)
+}
 
-	switch node.Operator.Type {
+// unaryOperation aplica un operador unario a un valor ya evaluado.
+func unaryOperation(operator Token, right any) (any, error) {
+	switch operator.Type {
 	case MINUS:
 		number, ok := right.(float64)
 		if !ok {
-			return nil, runtimeErrorf(node.Operator, "el operando de - tiene que ser un número: %s", describe(right))
+			return nil, runtimeErrorf(operator, "el operando de - tiene que ser un número: %s", describe(right))
 		}
 		return -number, nil
 
@@ -348,7 +352,7 @@ func (i *Interpreter) unary(node *UnaryExpr) (any, error) {
 		return !isTruthy(right), nil
 	}
 
-	return nil, fmt.Errorf("operador unario desconocido: %v", node.Operator)
+	return nil, fmt.Errorf("operador unario desconocido: %v", operator)
 }
 
 // call evalua lo que se va a llamar, despues los argumentos de izquierda a
@@ -440,8 +444,11 @@ func (i *Interpreter) binary(node *BinaryExpr) (any, error) {
 		return nil, err
 	}
 
-	operator := node.Operator
+	return binaryOperation(node.Operator, left, right)
+}
 
+// binaryOperation aplica un operador binario a dos valores ya evaluados.
+func binaryOperation(operator Token, left, right any) (any, error) {
 	// estos tres aceptan mas de un tipo, asi que se resuelven aparte
 	switch operator.Type {
 	case EQUAL_EQUAL:

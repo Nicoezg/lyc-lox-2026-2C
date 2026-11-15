@@ -1,6 +1,7 @@
 // Los tests corren golox como un programa aparte, igual que desde la terminal:
 // no ven nada del codigo por dentro, solo lo que imprime y el codigo de
-// salida. Para mirar una etapa sola se usan las flags --scanning y --parsing.
+// salida. Para mirar una etapa sola se usan las flags --scanning, --parsing y
+// --bytecode.
 package tests
 
 import (
@@ -19,6 +20,16 @@ const (
 	exitData    = 65 // el codigo fuente no escanea, no parsea o no resuelve
 	exitRuntime = 70 // el codigo era valido pero fallo al ejecutarse
 )
+
+// las dos formas de ejecutar un programa: recorriendo el arbol y
+// compilando a bytecode para la VM. Tendrian que dar lo mismo.
+var backends = []struct {
+	name  string
+	flags []string
+}{
+	{name: "arbol"},
+	{name: "vm", flags: []string{"--vm"}},
+}
 
 // golox es la ruta al binario que compila TestMain
 var golox string
@@ -79,5 +90,14 @@ func run(t *testing.T, source string, flags ...string) result {
 		stdout: strings.TrimSpace(stdout.String()),
 		stderr: strings.TrimSpace(stderr.String()),
 		exit:   exit,
+	}
+}
+
+func eachBackend(t *testing.T, source string, check func(t *testing.T, got result)) {
+	t.Helper()
+	for _, backend := range backends {
+		t.Run(backend.name, func(t *testing.T) {
+			check(t, run(t, source, backend.flags...))
+		})
 	}
 }

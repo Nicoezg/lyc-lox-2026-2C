@@ -15,8 +15,54 @@ func TestInterpreterSalida(t *testing.T) {
 		{name: "el resto lleva el signo del dividendo", source: "print -7 % 3;", want: "-1"},
 		{name: "or devuelve el operando", source: `print nil or "x";`, want: "x"},
 		{name: "and devuelve el operando", source: "print 1 and nil;", want: "nil"},
+		{name: "and corta sin evaluar la derecha", source: "print false and 1 / 0;", want: "false"},
+		{name: "or corta sin evaluar la derecha", source: "print true or 1 / 0;", want: "true"},
 		{name: "nil es igual a nil", source: "print nil == nil;", want: "true"},
+		{
+			name:   "if y else",
+			source: `if (nil) print "no"; else if (0) print "el cero es verdadero"; else print "no";`,
+			want:   "el cero es verdadero",
+		},
+		{
+			name:   "while",
+			source: "var i = 0; while (i < 3) { print i; i = i + 1; }",
+			want:   "0\n1\n2",
+		},
+		{
+			name:   "for con una local en el cuerpo",
+			source: "for (var i = 0; i < 3; i = i + 1) { var doble = i * 2; print doble; }",
+			want:   "0\n2\n4",
+		},
 		{name: "no convierte tipos al comparar", source: `print "1" == 1;`, want: "false"},
+		{
+			name: "una local tapa a la del bloque padre",
+			source: `
+				var a = "global";
+				{
+					var a = "padre";
+					{ var a = "hijo"; print a; }
+					print a;
+				}
+				print a;`,
+			want: "hijo\npadre\nglobal",
+		},
+		{
+			name: "asignar una local del bloque padre",
+			source: `
+				{
+					var a = 1;
+					var b;
+					{ a = b = a + 1; }
+					print a;
+					print b;
+				}`,
+			want: "2\n2",
+		},
+		{
+			name:   "una local se puede inicializar con la del bloque padre",
+			source: "{ var a = 1; { var b = a + 1; print b; } }",
+			want:   "2",
+		},
 		{
 			name:   "parametros",
 			source: "fun sumar(a, b) { return a + b; } print sumar(1, 2);",
@@ -73,17 +119,77 @@ func TestInterpreterSalida(t *testing.T) {
 				}`,
 			want: "global\nglobal",
 		},
+		{
+			name: "dos closures comparten la variable que capturan",
+			source: `
+				fun par() {
+					var x = 0;
+					fun sumar() { x = x + 1; }
+					fun leer() { return x; }
+					sumar();
+					sumar();
+					return leer;
+				}
+				print par()();`,
+			want: "2",
+		},
+		{
+			name: "una closure captura un parametro",
+			source: `
+				fun sumador(n) { fun sumar(x) { return x + n; } return sumar; }
+				var mas3 = sumador(3);
+				print mas3(4);`,
+			want: "7",
+		},
+		{
+			name: "una closure captura de dos funciones mas afuera",
+			source: `
+				fun afuera() {
+					var x = "afuera";
+					fun medio() { fun adentro() { return x; } return adentro; }
+					return medio;
+				}
+				print afuera()()();`,
+			want: "afuera",
+		},
+		{
+			name: "cada vuelta de un for crea una variable nueva para capturar",
+			source: `
+				var primera;
+				var segunda;
+				for (var i = 0; i < 2; i = i + 1) {
+					var j = i;
+					fun f() { return j; }
+					if (i == 0) primera = f; else segunda = f;
+				}
+				print primera();
+				print segunda();`,
+			want: "0\n1",
+		},
+		{
+			name: "una closure ve los cambios hechos despues de crearla",
+			source: `
+				fun f() {
+					var x = 1;
+					fun leer() { return x; }
+					x = 2;
+					return leer;
+				}
+				print f()();`,
+			want: "2",
+		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := run(t, test.source)
-			if got.exit != 0 {
-				t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
-			}
-			if got.stdout != test.want {
-				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
-			}
+			eachBackend(t, test.source, func(t *testing.T, got result) {
+				if got.exit != 0 {
+					t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
+				}
+				if got.stdout != test.want {
+					t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
+				}
+			})
 		})
 	}
 }
@@ -100,6 +206,7 @@ func TestInterpreterErrores(t *testing.T) {
 		{name: "llamar algo que no es funcion", source: `"f"();`},
 		{name: "cantidad de argumentos incorrecta", source: "fun f(a, b) {} f(1);"},
 		{name: "variable sin declarar", source: "print x;"},
+		{name: "una local no existe despues de su bloque", source: "{ var x = 1; } print x;"},
 		{name: "pasarle argumentos a una clase sin init", source: "class A {} A(1);"},
 		{name: "leer una propiedad que no existe", source: "class A {} A().x;"},
 		{name: "leer una propiedad de algo que no es instancia", source: `"hola".x;`},
@@ -119,9 +226,11 @@ func TestInterpreterErrores(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := run(t, test.source); got.exit != exitRuntime {
-				t.Errorf("golox %q salió con %d, se esperaba %d", test.source, got.exit, exitRuntime)
-			}
+			eachBackend(t, test.source, func(t *testing.T, got result) {
+				if got.exit != exitRuntime {
+					t.Errorf("golox %q salió con %d, se esperaba %d", test.source, got.exit, exitRuntime)
+				}
+			})
 		})
 	}
 }
@@ -142,9 +251,11 @@ func TestInterpreterImprimeValores(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		if got := run(t, test.source); got.stdout != test.want {
-			t.Errorf("golox %q imprimió %q, se esperaba %q", test.source, got.stdout, test.want)
-		}
+		eachBackend(t, test.source, func(t *testing.T, got result) {
+			if got.stdout != test.want {
+				t.Errorf("golox %q imprimió %q, se esperaba %q", test.source, got.stdout, test.want)
+			}
+		})
 	}
 }
 
@@ -458,23 +569,25 @@ func TestInterpreterClases(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := run(t, test.source)
-			if got.exit != 0 {
-				t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
-			}
-			if got.stdout != test.want {
-				t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
-			}
+			eachBackend(t, test.source, func(t *testing.T, got result) {
+				if got.exit != 0 {
+					t.Fatalf("golox salió con %d: %s", got.exit, got.stderr)
+				}
+				if got.stdout != test.want {
+					t.Errorf("salida\n got: %q\nwant: %q", got.stdout, test.want)
+				}
+			})
 		})
 	}
 }
 
 func TestInterpreterDeferConError(t *testing.T) {
-	got := run(t, "fun p(x) { print x; } fun f() { defer p(1); 1 / 0; } f();")
-	if got.exit != exitRuntime {
-		t.Errorf("salió con %d, se esperaba %d", got.exit, exitRuntime)
-	}
-	if got.stdout != "1" {
-		t.Errorf("salida\n got: %q\nwant: %q", got.stdout, "1")
-	}
+	eachBackend(t, "fun p(x) { print x; } fun f() { defer p(1); 1 / 0; } f();", func(t *testing.T, got result) {
+		if got.exit != exitRuntime {
+			t.Errorf("salió con %d, se esperaba %d", got.exit, exitRuntime)
+		}
+		if got.stdout != "1" {
+			t.Errorf("salida\n got: %q\nwant: %q", got.stdout, "1")
+		}
+	})
 }
