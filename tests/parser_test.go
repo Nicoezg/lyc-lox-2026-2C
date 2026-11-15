@@ -80,6 +80,11 @@ func TestParserArbol(t *testing.T) {
 			source: "class B < A { m() { return super.m(); } }",
 			want:   "(class B < A (fun m () (block (return (call (super m))))))",
 		},
+		{
+			name:   "defer de una llamada",
+			source: "defer f(1);",
+			want:   "(defer (call f <1>))",
+		},
 	}
 
 	for _, test := range tests {
@@ -110,6 +115,8 @@ func TestParserErrores(t *testing.T) {
 		{name: "metodo declarado con fun", source: "class A { fun m() {} }"},
 		{name: "campo declarado en la clase", source: "class A { var x = 1; }"},
 		{name: "clase sin cerrar", source: "class A { m() {}"},
+		{name: "defer de algo que no es una llamada", source: "defer f;"},
+		{name: "defer de una llamada entre parentesis", source: "defer (f());"},
 	}
 
 	for _, test := range tests {

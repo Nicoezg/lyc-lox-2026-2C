@@ -38,8 +38,11 @@ func (f *LoxFunction) Call(interpreter *Interpreter, arguments []any) (any, erro
 	for index, param := range f.declaration.Params {
 		environment.Define(param.Lexeme, arguments[index])
 	}
+	previous := interpreter.deferred
+	interpreter.deferred = nil
+	defer func() { interpreter.deferred = previous }()
 
-	err := interpreter.executeBlock(f.declaration.Body, environment)
+	err := interpreter.runDeferred(interpreter.executeBlock(f.declaration.Body, environment))
 
 	// un return adentro del cuerpo llega hasta aca como returnSignal
 	ret, isReturn := err.(*returnSignal)

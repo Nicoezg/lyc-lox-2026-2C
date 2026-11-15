@@ -31,6 +31,7 @@ Comparado con [plox](https://github.com/FdelMazo/plox):
 - **Números**: plox usa el `str()` de Python e imprime `67.0`. Nosotros imprimimos `67`, sin el decimal.
 - **%**: en plox, `-7 % 3` da `2`, porque Python toma el signo del divisor. Nosotros seguimos a `math.Mod` de Go, que toma el signo del dividendo y da `-1`.
 - **REPL**: plox imprime el valor de la última instrucción aunque no haya `print`. Acá, como en el libro, solo se ve lo que imprime `print`.
+- **defer**: no existe en Lox ni en plox, lo sumamos copiando el de Go. `defer f(x);` evalúa `f` y `x` en ese momento, y la llamada corre cuando termina la función, del último `defer` al primero. Corre también si la función sale por un `return` o por un error. Solo se puede diferir una llamada, y solo adentro de una función.
 - **Igualdad**: el libro dice que valores de distinto tipo nunca son iguales. En plox, `true == 1` da `true`, porque en Python `bool` es un subtipo de `int` y `True == 1`. Acá da `false`, porque Go al comparar dos `any` también compara el tipo.
 
 ## Benchmarks

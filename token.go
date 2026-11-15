@@ -41,6 +41,7 @@ const (
 	// palabras reservadas
 	AND
 	CLASS
+	DEFER
 	ELSE
 	FALSE
 	FUN
@@ -86,6 +87,7 @@ var tokenNames = [...]string{
 	NUMBER:        "NUMBER",
 	AND:           "AND",
 	CLASS:         "CLASS",
+	DEFER:         "DEFER",
 	ELSE:          "ELSE",
 	FALSE:         "FALSE",
 	FUN:           "FUN",
@@ -135,6 +137,7 @@ func (t Token) String() string {
 var keywords = map[string]TokenType{
 	"and":    AND,
 	"class":  CLASS,
+	"defer":  DEFER,
 	"else":   ELSE,
 	"false":  FALSE,
 	"fun":    FUN,
