@@ -18,6 +18,33 @@ En `examples/climbing-stairs.lox` está resuelto el problema 70 de LeetCode, [Cl
 go run . examples/climbing-stairs.lox
 ```
 
+### Máquina virtual
+
+Por defecto golox recorre el árbol. Con `--vm` compila el programa a bytecode y lo corre en una máquina virtual.
+
+```sh
+go run . --vm examples/climbing-stairs.lox
+```
+
+Con `--bytecode` compila y muestra las instrucciones, sin ejecutar. Cada función aparece aparte, después del programa.
+
+```sh
+$ echo 'var a = 1; while (a < 3) a = a + 1;' > /tmp/a.lox
+$ go run . --bytecode /tmp/a.lox
+0000 CONST 1
+0003 DEFINE_GLOBAL a
+0006 GET_GLOBAL a
+0009 CONST 3
+0012 LT
+0013 JUMP_IF_FALSE -> 0030
+0016 GET_GLOBAL a
+0019 CONST 1
+0022 ADD
+0023 SET_GLOBAL a
+0026 POP
+0027 JUMP -> 0006
+```
+
 ## Diferencias de la implementación
 
 Comparado con [plox](https://github.com/FdelMazo/plox):
@@ -34,6 +61,16 @@ Comparado con [plox](https://github.com/FdelMazo/plox):
 - **defer**: no existe en Lox ni en plox, lo sumamos copiando el de Go. `defer f(x);` evalúa `f` y `x` en ese momento, y la llamada corre cuando termina la función, del último `defer` al primero. Corre también si la función sale por un `return` o por un error. Solo se puede diferir una llamada, y solo adentro de una función.
 - **Igualdad**: el libro dice que valores de distinto tipo nunca son iguales. En plox, `true == 1` da `true`, porque en Python `bool` es un subtipo de `int` y `True == 1`. Acá da `false`, porque Go al comparar dos `any` también compara el tipo.
 
+## Del tree-walk al bytecode
+
+La idea fue sumar una etapa, no reescribir. Scanner, parser y resolver son los mismos, y recorrer el árbol sigue siendo lo que pasa por defecto.
+
+- **Compilamos desde el árbol**: el libro compila mientras parsea, en una sola pasada. Nosotros ya teníamos el árbol, así que el compilador es otro recorrido, con la misma forma que el `Interpreter`, en vez de ejecutar cada nodo, escribe las instrucciones que lo ejecutan.
+- **Misma semántica**: la VM usa las mismas funciones del intérprete para operar (`unaryOperation`, `binaryOperation`, `isTruthy`) y da los mismos mensajes de error.
+- **De a etapas**: expresiones, locales, control de flujo, funciones, closures, clases y `defer`. Los tests del intérprete corren en los dos backends, y mientras la VM no soportaba algo, ese caso se salteaba en vez de fallar.
+- **Decisiones propias**: los operandos son de dos bytes y los saltos van a una dirección absoluta, así el `while` vuelve con un `JUMP` común y no hace falta un `LOOP`. `and` y `or` usan un salto que deja el operando si corta. `defer` guarda la llamada en el frame y la corre al volver, o al cerrar el frame por un error.
+- **Lo que Go ya resuelve**: no hicimos tabla hash ni recolector de basura, usamos `map` y el GC de Go.
+
 ## Benchmarks
 
 En `benchmarks/` hay cinco programas que comparan golox contra [plox](https://github.com/FdelMazo/plox) y contra clox, el intérprete en C de [Crafting Interpreters](https://github.com/munificent/craftinginterpreters).
@@ -44,23 +81,26 @@ En `benchmarks/` hay cinco programas que comparan golox contra [plox](https://gi
 
 La primera vez clona y arma plox y clox adentro de `benchmarks/`. Hace falta tener `go`, `git`, `uv`, `make` y `gcc`.
 
-| programa | qué mide | golox | plox | clox |
-|---|---|---:|---:|---:|
-| `fib.lox` | `fib(23)` recursivo, llamadas a función | 0.055s | 2.796s | 0.005s |
-| `loops.lox` | dos `for` anidados, 100 mil vueltas | 0.077s | 4.120s | 0.006s |
-| `closures.lox` | 100 mil llamadas a un contador | 0.079s | 4.546s | 0.013s |
-| `scopes.lox` | variables 4 bloques padre arriba | 0.080s | 4.257s | 0.006s |
-| `strings.lox` | 20 mil concatenaciones | 0.064s | 1.256s | 0.218s |
+| programa | qué mide | golox | golox `--vm` | plox | clox |
+|---|---|---:|---:|---:|---:|
+| `fib.lox` | `fib(23)` recursivo, llamadas a función | 0.062s | 0.021s | 2.680s | 0.006s |
+| `loops.lox` | dos `for` anidados, 100 mil vueltas | 0.080s | 0.026s | 4.123s | 0.007s |
+| `closures.lox` | 100 mil llamadas a un contador | 0.166s | 0.052s | 7.184s | 0.014s |
+| `scopes.lox` | variables 4 bloques padre arriba | 0.081s | 0.029s | 4.364s | 0.005s |
+| `strings.lox` | 20 mil concatenaciones | 0.132s | 0.071s | 1.338s | 0.228s |
 
 Medido con el `time` de bash, una corrida por programa.
 
 - golox es unas 50 vecs más rápido que plox. Los dos recorren el árbol igual, la diferencia es Go contra Python.
-- clox es unas 10 veces más rápido que golox, por ser bytecode en vez de un árbol.
+- clox es entre 10 y 16 veces más rápido que golox. Para ver si eso viene del bytecode o de C contra Go, separamos las dos cosas:
+  - golox contra golox `--vm`, mismo lenguaje, árbol contra bytecode: el bytecode es unas 3 veces más rápido.
+  - golox `--vm` contra clox, los dos bytecode, Go contra C. clox sigue ganando por 3.5 a 6 veces. Esto se puede deber a que guarda los valores en un `struct` de C, y nosotros en `any`, que hay que convertir al tipo real en cada operación.
+  - La diferencia viene de las dos cosas, un poco más de C contra Go que del bytecode. Lo confirmamos con la mediana de 10 corridas, y el arranque de cada intérprete (2 a 3 ms con un programa vacío) no cambia las proporciones.
 - Con cadenas golox le gana a clox: clox guarda cada cadena nueva en una tabla y la recorre entera para hashearla, en Go concatenar es solo copiar.
 
 ## Tests
 
-Hay un archivo de tests por etapa del intérprete. Cada uno es una tabla de casos: una entrada y lo que tiene que salir.
+Hay un archivo de tests por etapa del intérprete, y uno para el bytecode. Cada uno es una tabla de casos: una entrada y lo que tiene que salir.
 
 ```sh
 go test ./...
@@ -71,7 +111,8 @@ go test ./...
 | `scanner_test.go` | tokens, palabras reservadas contra identificadores (`or orquidea`), comentarios, números de línea |
 | `parser_test.go` | el árbol impreso, como lo muestra `--parsing`: precedencia, asociatividad, `else`, `for`, funciones |
 | `resolver_test.go` | programas que tiene que rechazar, como `var a = a;`, y válidos que no, como redeclarar una global |
-| `interpreter_test.go` | resultados de operaciones, funciones y closures, incluido el bug de closures, y errores al ejecutar |
+| `interpreter_test.go` | resultados de operaciones, funciones y closures, incluido el bug de closures, y errores al ejecutar. Cada caso corre dos veces, recorriendo el árbol y en la VM |
+| `bytecode_test.go` | las instrucciones que muestra `--bytecode`, y límites de la VM como un salto que no entra en dos bytes o una recursión infinita |
 
 - Los tests del intérprete no miran lo que imprime `print`. Guardan el resultado en una variable global `result` y la leen desde el entorno global.
 - Los de errores chequean el tipo de error (`ScanError`, `ParseError`, `ResolveError` o `RuntimeError`) y no el texto del mensaje, así los mensajes se pueden cambiar sin romper los tests.
