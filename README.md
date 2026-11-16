@@ -61,6 +61,26 @@ Comparado con [plox](https://github.com/FdelMazo/plox):
 - **defer**: no existe en Lox ni en plox, lo sumamos copiando el de Go. `defer f(x);` evalúa `f` y `x` en ese momento, y la llamada corre cuando termina la función, del último `defer` al primero. Corre también si la función sale por un `return` o por un error. Solo se puede diferir una llamada, y solo adentro de una función.
 - **Igualdad**: el libro dice que valores de distinto tipo nunca son iguales. En plox, `true == 1` da `true`, porque en Python `bool` es un subtipo de `int` y `True == 1`. Acá da `false`, porque Go al comparar dos `any` también compara el tipo.
 
+## Clases y defer
+
+### Clases
+
+```lox
+class A { init(x) { this.x = x; } hola() { print "A " + this.x; } }
+class B < A { hola() { super.hola(); print "B"; } }
+B("uno").hola(); // A uno, B
+```
+
+- **Clases e instancias**: `LoxClass` guarda sus métodos y su superclase. Llamar a la clase crea una `LoxInstance`, con un `map` de campos, y corre `init` si existe. `obj.x` busca primero en los campos y después en los métodos, y si no está en la clase sube a la superclase.
+- **this**: al sacar un método de una instancia, `bind` arma un entorno nuevo con `this` entre la llamada y el closure del método. Así el método queda atado a esa instancia, aunqu se guarde en una variable y se llame después.
+- **super**: es otro entorno por encima del de `this`, con la superclase de la clase donde se escribió el método, no la de la instancia. Si no, un `super` en un método heredado se llamaría a sí mismo.
+- **init**: siempre devuelve la instancia, aunque termine con un `return;`. El resolver rechaza `init` con `return valor`, `this` o `super` afuera de una clase, `super` sin superclase y `class A < A`.
+
+### defer
+
+- **Cómo lo hicimos**: el `Interpreter` lleva una lista de llamadas pendientes. `LoxFunction.Call` guarda la lista de quien la llamó, corre el cuerpo con una vacía y al final `runDeferred` las corre de la última a la primera, haya terminado por un `return`, por un error o sin nada. Si una llamada diferida falla, su error reemplaza al de la función.
+- **En la VM**: `DEFER` guarda la función y sus argumentos en el frame. `RETURN` corre las llamadas guardadas antes de sacar el frame, y ante un error se cierran los frames abiertos del más nuevo al más viejo, cada uno corriendo las suyas.
+
 ## Del tree-walk al bytecode
 
 La idea fue sumar una etapa, no reescribir. Scanner, parser y resolver son los mismos, y recorrer el árbol sigue siendo lo que pasa por defecto.
